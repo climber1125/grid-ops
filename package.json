@@ -11,6 +11,7 @@
     "build:single": "tsc --noEmit && vite build --config vite.single.config.ts"
   },
   "dependencies": {
+    "@netlify/blobs": "^8.2.0",
     "firebase": "^11.10.0",
     "jose": "^5.10.0",
     "leaflet": "^1.9.4",

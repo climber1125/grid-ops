@@ -25,3 +25,8 @@
   from = "/field/*"
   to = "/index.html"
   status = 200
+
+[[redirects]]
+  from = "/access"
+  to = "/index.html"
+  status = 200
