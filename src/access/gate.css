@@ -1,0 +1,33 @@
+.gate { position: fixed; inset: 0; display: grid; place-items: center; background: #0a1017; color: #d6e2ee; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; padding: 16px; }
+.gcard { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 10px; align-items: stretch; text-align: center; background: #111a24; border: 1px solid #22303f; border-radius: 10px; padding: 26px 22px; }
+.gcard h1 { margin: 0 0 4px; font-size: 20px; letter-spacing: .04em; }
+.glogo { align-self: center; border: 1px solid #3a8fb7; color: #6cc3e8; font-weight: 700; padding: 6px 8px; border-radius: 4px; font-size: 13px; }
+.gdim { color: #8296a8; font-size: 13px; margin: 0; }
+.gin { background: #0a1017; border: 1px solid #2c3d4f; color: #e8f0f7; border-radius: 6px; padding: 11px 12px; font-size: 17px; text-align: center; letter-spacing: .08em; font-family: ui-monospace, Menlo, monospace; }
+.gin:focus { outline: none; border-color: #3a8fb7; }
+.gbtn { background: #1d5f80; border: 1px solid #3a8fb7; color: #fff; border-radius: 6px; padding: 11px 14px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.gbtn:disabled { opacity: .5; cursor: default; }
+.gbtn.sm { padding: 6px 10px; font-size: 13px; font-weight: 500; }
+.gbtn.danger { background: #5a1f1f; border-color: #b14a4a; }
+.gerr { color: #f08a7a; font-size: 13px; }
+.glink { background: none; border: none; color: #6cc3e8; font-size: 13px; cursor: pointer; margin-top: 6px; }
+.gchip { position: fixed; left: 8px; bottom: 8px; z-index: 1300; background: rgba(42,31,5,.92); border: 1px solid #e3a53c; color: #ffe2a0; font: 11px ui-monospace, Menlo, monospace; padding: 3px 7px; border-radius: 4px; pointer-events: none; }
+body:has(.ws.phone) .gchip { bottom: calc(66px + env(safe-area-inset-bottom)); }
+
+.gadmin { min-height: 100vh; background: #0a1017; color: #d6e2ee; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; padding: 16px; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.gadmin header { display: flex; justify-content: space-between; align-items: center; font-size: 18px; }
+.gadmin header a { color: #6cc3e8; font-size: 14px; }
+.gnew { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.gnew .gin { flex: 1; min-width: 200px; text-align: left; letter-spacing: 0; font-family: inherit; font-size: 15px; }
+.gnew label { display: flex; align-items: center; gap: 6px; font-size: 14px; color: #8296a8; }
+.gnew .gdays { width: 70px; flex: none; min-width: 0; }
+.gfresh { background: #102619; border: 1px solid #3f9a62; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.gbig { font: 700 22px ui-monospace, Menlo, monospace; letter-spacing: .1em; color: #8fe0ad; }
+.grow { display: flex; gap: 6px; flex-wrap: wrap; }
+.glist { display: flex; flex-direction: column; gap: 8px; }
+.gitem { background: #111a24; border: 1px solid #22303f; border-radius: 8px; padding: 10px 12px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; }
+.gtag { font: 600 10px ui-monospace, Menlo, monospace; padding: 2px 6px; border-radius: 3px; margin-left: 6px; }
+.gtag.on { background: #143a24; color: #8fe0ad; }
+.gtag.off { background: #3a1616; color: #f08a7a; }
+.gtag.new { background: #142a3a; color: #8fd0f0; }
+.mono { font-family: ui-monospace, Menlo, monospace; }
