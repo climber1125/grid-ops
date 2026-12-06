@@ -1,3 +1,4 @@
+import { hideYard } from './demo';
 // MONITOR 2 — Distribution SCADA: substation one-lines + feeder schematics.
 // Utility convention: RED = CLOSED, GREEN = OPEN.
 import { useState } from 'react';
@@ -21,7 +22,7 @@ export function ScadaView() {
   return (
     <div className="scada">
       <div className="scada-side">
-        {Object.values(e.T.subs).map(s => {
+        {Object.values(e.T.subs).filter(s => !s.feeders.some(f => hideYard(f))).map(s => {
           const m = mw(s.feeders);
           const alarms = e.s.alarms.filter(a => a.active && a.dev && s.feeders.includes((e.T.els[a.dev] as DevEl)?.feeder)).length;
           return (
@@ -87,7 +88,7 @@ export function ScadaView() {
         <div className="ph"><span className="ttl">Feeder metering (est.)</span></div>
         <table className="grid">
           <thead><tr><th>Feeder</th><th>A</th><th>MW</th><th>%</th><th>V end</th><th>Out</th></tr></thead>
-          <tbody>{e.T.feederIds.map(f => { const r = e.readings[f]; return (
+          <tbody>{e.T.feederIds.filter(f => !hideYard(f)).map(f => { const r = e.readings[f]; return (
             <tr key={f}><td className="mono">{f}</td><td className="num">{r.amps.toFixed(0)}</td><td className="num">{(r.kw / 1000).toFixed(2)}</td>
               <td className={`num ${r.pct > 1 ? 'c-red' : r.pct > 0.9 ? 'c-amber' : ''}`}>{Math.round(r.pct * 100)}</td>
               <td className={`num ${r.vEnd && r.vEnd < 0.95 ? 'c-red' : ''}`}>{r.vEnd ? r.vEnd.toFixed(3) : '—'}</td>

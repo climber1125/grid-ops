@@ -30,3 +30,13 @@
   from = "/access"
   to = "/index.html"
   status = 200
+
+[[redirects]]
+  from = "/tour"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/preview"
+  to = "/index.html"
+  status = 200

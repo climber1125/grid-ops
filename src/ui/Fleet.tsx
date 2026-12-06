@@ -1,3 +1,4 @@
+import { hideYard } from './demo';
 // Crew roster, reliability indices, and the big-screen status wall.
 import { useState } from 'react';
 import { useCtx, age } from './ctx';
@@ -243,7 +244,7 @@ export function StatusWall() {
       </div>
       <div className="wall-foot">
         <div className="wpanel feeders">
-          {e.T.feederIds.map(f => { const rd = e.readings[f]; const pct = Math.min(1.2, rd.pct); return (
+          {e.T.feederIds.filter(f => !hideYard(f)).map(f => { const rd = e.readings[f]; const pct = Math.min(1.2, rd.pct); return (
             <div key={f} className="fbar">
               <span className="mono">{f}</span>
               <div className="track"><div className="fill" style={{ width: `${(pct / 1.2) * 100}%`, background: rd.pct > 1 ? 'var(--red)' : rd.pct > 0.9 ? 'var(--amber)' : e.T.feeders[f].color }} /></div>

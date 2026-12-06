@@ -1,0 +1,22 @@
+html, body { background: #0a1017; }
+.pv { min-height: 100vh; background: #0a1017; color: #d6e2ee; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+.pvh { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 14px; padding: 12px 20px; background: rgba(10, 16, 23, .94); border-bottom: 1px solid #1c2733; }
+.pvh .sp { flex: 1; }
+.pvh a { color: #8fd0f0; text-decoration: none; font-size: 14px; }
+.pvlogo { border: 1px solid #3a8fb7; color: #6cc3e8; font-weight: 800; padding: 4px 7px; border-radius: 4px; font-size: 12px; }
+.pv main { max-width: 1080px; margin: 0 auto; padding: 36px 20px 60px; }
+.pv h1 { font-size: clamp(30px, 5vw, 48px); margin: 0 0 12px; letter-spacing: .01em; }
+.pv .lead { font-size: clamp(16px, 2vw, 20px); color: #a9bccd; line-height: 1.5; margin: 0 0 24px; max-width: 860px; }
+.pvvid { width: 100%; aspect-ratio: 16 / 9; background: #05090d; border: 1px solid #22303f; border-radius: 10px; display: block; }
+.pvbtns { display: flex; gap: 12px; flex-wrap: wrap; margin: 18px 0 40px; }
+.pvgo { background: #f0b429; color: #1b1405; font-weight: 700; padding: 13px 22px; border-radius: 8px; text-decoration: none; }
+.pvghost { color: #8fd0f0; border: 1px solid #2c3d4f; padding: 13px 20px; border-radius: 8px; text-decoration: none; }
+.pvgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+.pvgrid > div { background: #111a24; border: 1px solid #1f2c39; border-radius: 10px; padding: 16px 18px; }
+.pvgrid h3 { margin: 0 0 6px; font-size: 17px; color: #eef4fa; }
+.pvgrid p { margin: 0; color: #9fb3c5; line-height: 1.5; font-size: 15px; }
+.pvdev { margin-top: 40px; padding: 26px 24px; border: 1px solid #5a4614; border-left: 4px solid #f0b429; border-radius: 10px; background: #15110a; }
+.pvkick { color: #f0b429; font: 700 13px ui-monospace, Menlo, monospace; letter-spacing: .18em; text-transform: uppercase; }
+.pvdev h2 { margin: 6px 0 8px; font-size: 26px; }
+.pvdev p { margin: 0; color: #c9b893; line-height: 1.55; }
+.pvfoot { margin-top: 28px; color: #7a8ea0; font-size: 14px; text-align: center; }

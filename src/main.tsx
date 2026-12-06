@@ -6,15 +6,17 @@ import { initYard } from './field/yardStore';
 const isField = /^\/(field|t)(\/|$)/.test(window.location.pathname);
 // Owner page for trial access codes.
 const isAccess = /^\/access\/?$/.test(window.location.pathname);
+const isPreview = /^\/preview\/?$/.test(window.location.pathname);
 const FieldApp = lazy(() => import('./field/FieldApp'));
 const ConsoleApp = lazy(() => import('./ui/App'));
 const AdminApp = lazy(() => import('./access/AdminApp'));
+const Preview = lazy(() => import('./ui/Preview'));
 
 // The edited Texas yard has to be in place before the network is built.
 initYard().finally(() => {
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
-      <Suspense fallback={null}>{isField ? <FieldApp /> : isAccess ? <AdminApp /> : <ConsoleApp />}</Suspense>
+      <Suspense fallback={null}>{isField ? <FieldApp /> : isAccess ? <AdminApp /> : isPreview ? <Preview /> : <ConsoleApp />}</Suspense>
     </React.StrictMode>,
   );
 });

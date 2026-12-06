@@ -25,6 +25,8 @@ import { fieldInit } from '../sim/field';
 import { getBackend, newCode } from '../field/backend';
 import { useFieldLink } from '../field/useFieldLink';
 import { TexasOpsView } from './TexasOps';
+import { Tour, type TourApi } from './Tour';
+import { TOUR, CAPTURE } from './demo';
 
 const urlParams = new URLSearchParams(window.location.search);
 const urlExercise = urlParams.get('ex') ? decodeExercise(urlParams.get('ex')!) : null;
@@ -145,6 +147,16 @@ export default function App() {
   const ce = useMemo(() => (role === 'replica' ? remoteEngine(e, post) : e), [e, role]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const flash = (text: string, level: 'info' | 'warn' | 'alarm' | 'good' = 'info') => setToasts(t => [...t, { id: Date.now() + Math.random(), text, level, t: eRef.current.hhmm(), born: Date.now() }].slice(-5));
+  const tourApi: TourApi = {
+    engine: () => eRef.current,
+    setEngine: ne => setE(ne),
+    setTab: t => { setTabRaw(t); setMon(t); },
+    fly: (p, z) => mapApi.current?.flyTo(p, z),
+    select: sl => setSelLocal(sl),
+    aar: on => setShowAar(on),
+    scen: on => setShowScen(on),
+    alarm: () => { if (!CAPTURE) { unlockAudio(); alarmTone(1); } },
+  };
 
   const start = (id: string, seed: number, emg?: number) => {
     if (LOCKED_SCENARIOS.has(id)) { flash('That scenario needs the instructor password', 'warn'); return; }
@@ -354,7 +366,7 @@ export default function App() {
     else window.open(viewUrl(t), `gridops-${t}-${Date.now()}`, 'popup,width=1400,height=900');
   };
   // ── Push-to-talk ───────────────────────────────────────────
-  const voiceReq = talkBack && pttSupported;
+  const voiceReq = TOUR || (talkBack && pttSupported);
   const sendTx = async (text: string) => {
     let line = text;
     if (aiAvail && aiOnRef.current) {
@@ -591,7 +603,7 @@ export default function App() {
               <div className="tabs">
                 <button className={`tab ${curTab === 'gis' ? 'on' : ''}`} onClick={() => pickTab('gis')}>M1 · GIS / System map</button>
                 <button className={`tab ${curTab === 'scada' ? 'on' : ''}`} onClick={() => pickTab('scada')}>M2 · SCADA{s.alarms.some(a => !a.acked && a.pri === 1) ? <span className="badge red">!</span> : null}</button>
-                <button className={`tab ${curTab === 'tx' ? 'on' : ''}`} onClick={() => pickTab('tx')}>Texas Ops</button>
+                {!TOUR && <button className={`tab ${curTab === 'tx' ? 'on' : ''}`} onClick={() => pickTab('tx')}>Texas Ops</button>}
                 <button className={`tab ${curTab === 'sw' ? 'on' : ''}`} onClick={() => pickTab('sw')}>Switching &amp; clearances{s.requests.some(r => r.status === 'Pending' && (r.type === 'clearance' || r.type === 'release')) ? <span className="badge amber">!</span> : null}</button>
               </div>
               <span className="sp" />
@@ -701,6 +713,7 @@ export default function App() {
       {sbo && <SboModal req={sbo} onClose={() => setSbo(null)} />}
       {showScen && <ScenarioModal current={e.scen.id} onStart={start} onClose={() => setShowScen(false)} saved={saved} onResume={() => resume('autosave')} onLoadManual={() => resume('manual')} onInstructor={() => { setShowScen(false); setShowInstr(true); }} onStartExercise={startExercise} onStartField={startField} />}
       {showInstr && <InstructorModal onClose={() => setShowInstr(false)} onStartExercise={startExercise} />}
+      {TOUR && isMaster && <Tour api={tourApi} />}
       {showAar && <AarModal onClose={() => setShowAar(false)} onNew={() => { setShowAar(false); setShowScen(true); }} />}
     </EngineCtx.Provider>
   );
