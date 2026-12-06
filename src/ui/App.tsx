@@ -20,7 +20,7 @@ import { Inspector } from './Inspector';
 import { SboModal, ScenarioModal, AarModal } from './Modals';
 import { InstructorModal } from './Instructor';
 import { decodeExercise, type ExerciseDef } from '../sim/exercise';
-import { LOCKED_SCENARIOS } from '../sim/scenarios';
+import { LOCKED_SCENARIOS, SCENARIOS } from '../sim/scenarios';
 import { fieldInit } from '../sim/field';
 import { getBackend, newCode } from '../field/backend';
 import { useFieldLink } from '../field/useFieldLink';
@@ -164,6 +164,11 @@ export default function App() {
     const ne = Engine.create(id, seed); applyRoster(ne); if (emg && emg > 0) ne.scheduleDrill(emg);
     setE(ne); setShowScen(false); setShowAar(false); if (viewRef.current === 'all') setTabRaw('gis');
   };
+  // Course drills open the sim with ?scen=<id>
+  useEffect(() => {
+    const id = urlParams.get('scen');
+    if (id && SCENARIOS[id] && !LOCKED_SCENARIOS.has(id) && !TOUR) start(id, 1000 + Math.floor(Math.random() * 9000));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const startField = async (pw: string, seed: number) => {
     if (roleRef.current === 'replica') throw new Error('Open the field session from the main console window.');
     const be = getBackend();
@@ -531,6 +536,7 @@ export default function App() {
                 {pttSupported && <button className={`btn ${!talkBack ? 'on' : ''}`} onClick={() => { setTalkBack(!talkBack); setPhoneMenu(false); }}>{talkBack ? '👆 Tap mode' : '🎙 Voice mode'}</button>}
                 <button className="btn" onClick={toggleLayout}>🖥 Full layout</button>
                 <button className={`btn ${layoutPref === 'auto' ? 'on' : ''}`} onClick={() => { setLayoutPref('auto'); setPhoneMenu(false); }}>Auto layout</button>
+                <a className="btn" href="/learn">📘 Course</a>
                 <button className="btn danger" style={{ gridColumn: '1 / -1' }} onClick={() => { setShowEmg(true); setPhoneMenu(false); }}>⚠ Emergency tools</button>
               </div>
             </div>
@@ -573,6 +579,7 @@ export default function App() {
           <button className="btn" title={theme === 'dark' ? 'Light mode (projectors / bright rooms)' : 'Dark mode (monitors)'} onClick={toggleTheme}>{theme === 'dark' ? '☀' : '☾'}</button>
           <button className="btn" title="Full screen this window" onClick={() => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => undefined); }}>⛶</button>
           <button className="btn" onClick={() => setShowAar(true)}>AAR</button>
+          {!TOUR && <a className="btn" href="/learn" title="Lessons, knowledge checks and drills">Course</a>}
           {view === 'all' && <button className="btn" title={layoutPref === 'auto' ? 'Switch to the phone layout (Auto picks by screen width)' : 'Switch to the phone layout'} onClick={toggleLayout}>📱</button>}
           {view === 'all' && layoutPref !== 'auto' && <button className="btn" title="Go back to picking the layout by screen width" onClick={() => setLayoutPref('auto')}>Auto</button>}
         </div>
