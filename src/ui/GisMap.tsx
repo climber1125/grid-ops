@@ -8,6 +8,7 @@ import { useCtx, type Sel } from './ctx';
 import { ROADS, ZONES, CREEK, localStreets } from '../sim/roads';
 import { SUB_SPECS } from '../sim/topology';
 import { YARD_AREAS, yardLL, JOB_POLES, ALL_POLES } from '../sim/texasYard';
+import { TOUR, hideYard } from './demo';
 import type { DevEl, LineEl, LatLng } from '../sim/types';
 import type { Engine } from '../sim/engine';
 
@@ -96,7 +97,7 @@ export function GisMap({ visible, apiRef }: { visible: boolean; apiRef: React.Mu
     const lineGroup = L.layerGroup().addTo(map);
     for (const id of Object.keys(T.els)) {
       const el = T.els[id];
-      if (el.kind !== 'line') continue;
+      if (el.kind !== 'line' || hideYard(el.feeder)) continue;
       const ln = L.polyline((el as LineEl).path, { renderer: rNet, weight: el.lateral ? 1.6 : el.tie ? 2.4 : 3.4, color: '#555', lineCap: 'round' });
       ln.on('click', (ev) => { L.DomEvent.stopPropagation(ev); setSelRef.current({ kind: 'line', id }); });
       ln.addTo(lineGroup); lines.set(id, ln);
@@ -106,7 +107,7 @@ export function GisMap({ visible, apiRef }: { visible: boolean; apiRef: React.Mu
     const xfmrGroup = L.layerGroup();
     for (const lid of T.loadIds) {
       const L0 = T.loads[lid];
-      if (L0.cls === 'critical') continue;
+      if (L0.cls === 'critical' || hideYard(L0.feeder)) continue;
       const m = L.circleMarker(L0.pos, { renderer: rXf, radius: L0.cls === 'com' || L0.cls === 'ind' ? 3.2 : 2.4, weight: 1, color: '#0a1018', fillOpacity: 1, fillColor: '#6b86a3' });
       m.on('click', (ev) => { L.DomEvent.stopPropagation(ev); setSelRef.current({ kind: 'load', id: lid }); });
       m.addTo(xfmrGroup); xfmrs.set(lid, m);
@@ -117,6 +118,7 @@ export function GisMap({ visible, apiRef }: { visible: boolean; apiRef: React.Mu
     const devLabels = L.layerGroup(), fuseLabels = L.layerGroup();
     for (const id of T.switchable) {
       const d = T.els[id] as DevEl;
+      if (hideYard(d.feeder)) continue;
       const r = d.type === 'breaker' ? 6.5 : d.type === 'recloser' ? 6 : d.type === 'tie' ? 5.5 : d.type === 'switch' ? 4.8 : 2.8;
       // Fuses, disconnects and recloser bypass blades only show when zoomed in close.
       const minor = d.type === 'fuse' || d.type === 'disc' || (!!d.grp && d.type !== 'recloser' && d.type !== 'reg');
@@ -136,7 +138,7 @@ export function GisMap({ visible, apiRef }: { visible: boolean; apiRef: React.Mu
     const crit = new Map<string, L.Marker>();
     for (const lid of T.loadIds) {
       const L0 = T.loads[lid];
-      if (!L0.name) continue;
+      if (!L0.name || hideYard(L0.feeder)) continue;
       const sym = L0.name.includes('MEDICAL') || L0.name.includes('HOSPITAL') ? 'H' : L0.name.includes('911') ? '9' : L0.name.includes('WATER') ? 'W' : L0.name.includes('FIRE') ? 'F' : L0.name.includes('SENIOR') ? 'S' : 'C';
       const m = L.marker(L0.pos, { pane: 'ev', icon: L.divIcon({ className: 'crit-ic', html: sym, iconSize: [16, 16] }) }).addTo(map);
       m.on('click', () => setSelRef.current({ kind: 'load', id: lid }));
@@ -165,8 +167,8 @@ export function GisMap({ visible, apiRef }: { visible: boolean; apiRef: React.Mu
       show(l.lineGroup, t.feeders);
       show(l.calls, t.calls); show(l.truckGroup, t.trucks);
       show(l.osm, t.osm);
-      show(yardGroup, z >= 16.5);
-      show(yardIds, t.labels && z >= 19.5);
+      show(yardGroup, !TOUR && z >= 16.5);
+      show(yardIds, !TOUR && t.labels && z >= 19.5);
     };
     map.on('zoomend', zoomVis);
     zoomVis();
