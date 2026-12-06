@@ -40,3 +40,8 @@
   from = "/preview"
   to = "/index.html"
   status = 200
+
+[[redirects]]
+  from = "/learn"
+  to = "/index.html"
+  status = 200
