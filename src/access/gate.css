@@ -31,3 +31,14 @@ body:has(.ws.phone) .gchip { bottom: calc(66px + env(safe-area-inset-bottom)); }
 .gtag.off { background: #3a1616; color: #f08a7a; }
 .gtag.new { background: #142a3a; color: #8fd0f0; }
 .mono { font-family: ui-monospace, Menlo, monospace; }
+.gpw { letter-spacing: .04em; font-family: inherit; }
+.gmsg { background: #102619; border: 1px solid #3f9a62; color: #c8f2d6; border-radius: 6px; padding: 8px 12px; font-size: 14px; word-break: break-all; }
+.gsec { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid #1c2733; padding-top: 14px; }
+.gsec h2 { margin: 0; font-size: 18px; }
+.gnew .gpwin { flex: 0 1 180px; min-width: 140px; }
+.gnew .gdate { flex: none; min-width: 0; width: 150px; letter-spacing: 0; font-family: inherit; font-size: 15px; }
+.gpwshow { margin-top: 4px; font-size: 14px; color: #a9bccd; }
+.gpwshow b { color: #ffe2a0; font-size: 16px; }
+.gitem.dim { opacity: .7; }
+.gbtn.ghost { background: none; color: #8fd0f0; }
+.gadmin header .grow { gap: 14px; align-items: center; }

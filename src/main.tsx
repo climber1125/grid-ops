@@ -1,13 +1,16 @@
 import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
 import { initYard } from './field/yardStore';
+import { Gate } from './access/Gate';
 
 // Crew phones (/field, /t/<device>) load only the small field app, not the console.
 const isField = /^\/(field|t)(\/|$)/.test(window.location.pathname);
-// Owner page for trial access codes.
+// Instructor page: class passwords and trial codes.
 const isAccess = /^\/access\/?$/.test(window.location.pathname);
 const isPreview = /^\/preview\/?$/.test(window.location.pathname);
 const isLearn = /^\/learn\/?$/.test(window.location.pathname);
+// The guided tour stays public; it runs the sim on its own.
+const isTour = /^\/tour\/?$/.test(window.location.pathname);
 const FieldApp = lazy(() => import('./field/FieldApp'));
 const ConsoleApp = lazy(() => import('./ui/App'));
 const AdminApp = lazy(() => import('./access/AdminApp'));
@@ -18,7 +21,7 @@ const Learn = lazy(() => import('./learn/Learn'));
 initYard().finally(() => {
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
-      <Suspense fallback={null}>{isField ? <FieldApp /> : isAccess ? <AdminApp /> : isPreview ? <Preview /> : isLearn ? <Learn /> : <ConsoleApp />}</Suspense>
+      <Suspense fallback={null}>{isField ? <FieldApp /> : isAccess ? <AdminApp /> : isPreview ? <Preview /> : isLearn ? <Gate><Learn /></Gate> : isTour ? <ConsoleApp /> : <Gate><ConsoleApp /></Gate>}</Suspense>
     </React.StrictMode>,
   );
 });

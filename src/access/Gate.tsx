@@ -1,72 +1,63 @@
-// Locks the console behind an owner sign-in or a trial access code.
-// Crew phones (/field, /t/...) are not gated; they can only join a session a console started.
+// Locks the console and the course behind the instructor password, a class password, or a trial code.
+// Crew phones (/field, /t/...), /preview and /tour are not gated.
 import { useEffect, useState, type ReactNode } from 'react';
-import { checkAccess, ownerSignIn, left, clearAccess, type CheckResult } from './license';
+import { unlock, left, type CheckResult } from './license';
 import './gate.css';
 
 const RECHECK_MS = 10 * 60 * 1000;
 const WHY: Record<string, string> = {
-  invalid: 'That code isn\'t valid.',
-  revoked: 'This access code has been turned off.',
-  expired: 'This trial has ended.',
+  invalid: 'That password isn\'t right.',
+  revoked: 'This access has been turned off.',
+  expired: 'This class has ended. Ask your instructor for the new password.',
   offline: 'Can\'t reach the server. Check the connection and try again.',
-  badowner: 'Owner sign-in is no longer valid.',
   none: '',
 };
 
 export function Gate({ children }: { children: ReactNode }) {
   const [st, setSt] = useState<CheckResult | null>(null);
-  const [code, setCode] = useState(() => new URLSearchParams(location.search).get('code') ?? '');
+  const [secret, setSecret] = useState(() => new URLSearchParams(location.search).get('code') ?? '');
   const [busy, setBusy] = useState(false);
-  const [ownerMode, setOwnerMode] = useState(false);
-  const [pw, setPw] = useState('');
   const [err, setErr] = useState('');
   const [now, setNow] = useState(Date.now());
 
-  // First check: a ?code= link activates straight away; otherwise use what this device has.
   useEffect(() => {
     const urlCode = new URLSearchParams(location.search).get('code');
     (async () => {
-      let r = await checkAccess();
-      if (!r.ok && urlCode) r = await checkAccess(urlCode);
+      let r = await unlock();
+      if (!r.ok && urlCode) r = await unlock(urlCode);
       if (urlCode) { const u = new URL(location.href); u.searchParams.delete('code'); history.replaceState(null, '', u); }
       setSt(r);
       if (!r.ok) setErr(WHY[r.reason] ?? '');
     })();
   }, []);
 
-  // Keep checking while the app is open, so an expired or revoked code locks mid-class.
+  // Keep checking while open: a class password changed or ended locks within 10 minutes.
   useEffect(() => {
-    if (!st?.ok || st.kind !== 'trial') return;
+    if (!st?.ok || st.access.kind === 'dev') return;
     const tick = setInterval(() => setNow(Date.now()), 30000);
-    const re = setInterval(async () => { const r = await checkAccess(); if (!r.ok) { setSt(r); setErr(WHY[r.reason] ?? ''); } }, RECHECK_MS);
+    const re = setInterval(async () => { const r = await unlock(); if (!r.ok) { setSt(r); setErr(WHY[r.reason] ?? ''); } }, RECHECK_MS);
     return () => { clearInterval(tick); clearInterval(re); };
   }, [st]);
   useEffect(() => {
-    if (st?.ok && st.kind === 'trial' && st.lic && st.lic.expiresAt <= now) { setSt({ ok: false, reason: 'expired' }); setErr(WHY.expired); }
+    if (st?.ok && st.access.expiresAt && st.access.expiresAt <= now) { setSt({ ok: false, reason: 'expired' }); setErr(WHY.expired); }
   }, [now, st]);
 
   if (!st) return <div className="gate"><div className="gcard"><div className="gdim">Checking access…</div></div></div>;
 
   if (st.ok) {
+    const a = st.access;
+    const soon = a.expiresAt && a.expiresAt - now < 3 * 86400000;
     return <>
       {children}
-      {st.kind === 'trial' && st.lic && <div className="gchip" title={`Trial access for ${st.lic.name}`}>Trial · {left(st.lic.expiresAt - now)} left</div>}
+      {(a.kind === 'trial' || (a.kind === 'class' && soon)) && a.expiresAt && <div className="gchip" title={a.name}>{a.kind === 'class' ? a.name : 'Trial'} · {left(a.expiresAt - now)} left</div>}
     </>;
   }
 
-  const tryCode = async () => {
+  const tryIt = async () => {
     setBusy(true); setErr('');
-    const r = await checkAccess(code);
+    const r = await unlock(secret);
     setBusy(false);
-    if (r.ok) setSt(r); else setErr(WHY[r.reason] ?? 'That code isn\'t valid.');
-  };
-  const tryOwner = async () => {
-    setBusy(true); setErr('');
-    try {
-      if (await ownerSignIn(pw)) { setSt({ ok: true, kind: 'owner' }); return; }
-      setErr('Wrong owner password.');
-    } catch { setErr(WHY.offline); } finally { setBusy(false); }
+    if (r.ok) setSt(r); else setErr(WHY[r.reason] ?? WHY.invalid);
   };
 
   return (
@@ -74,23 +65,13 @@ export function Gate({ children }: { children: ReactNode }) {
       <div className="gcard">
         <div className="glogo">SME</div>
         <h1>Sparks Command</h1>
-        {!ownerMode ? <>
-          <p className="gdim">Enter the access code you were given.</p>
-          <input className="gin" value={code} autoFocus placeholder="XXXX-XXXX" autoCapitalize="characters" autoComplete="off"
-            onChange={ev => setCode(ev.target.value.toUpperCase())} onKeyDown={ev => ev.key === 'Enter' && code && tryCode()} />
-          <button className="gbtn" disabled={busy || !code.trim()} onClick={tryCode}>{busy ? 'Checking…' : 'Unlock'}</button>
-          {err && <div className="gerr">{err}</div>}
-          <button className="glink" onClick={() => { setOwnerMode(true); setErr(''); }}>Owner sign-in</button>
-        </> : <>
-          <p className="gdim">Owner password</p>
-          <input className="gin" type="password" value={pw} autoFocus onChange={ev => setPw(ev.target.value)} onKeyDown={ev => ev.key === 'Enter' && pw && tryOwner()} />
-          <button className="gbtn" disabled={busy || !pw} onClick={tryOwner}>{busy ? 'Checking…' : 'Sign in'}</button>
-          {err && <div className="gerr">{err}</div>}
-          <button className="glink" onClick={() => { setOwnerMode(false); setErr(''); }}>Use an access code</button>
-        </>}
+        <p className="gdim">Enter your class password.</p>
+        <input className="gin gpw" value={secret} autoFocus type="password" autoComplete="current-password" placeholder="Password"
+          onChange={ev => setSecret(ev.target.value)} onKeyDown={ev => ev.key === 'Enter' && secret && tryIt()} />
+        <button className="gbtn" disabled={busy || !secret.trim()} onClick={tryIt}>{busy ? 'Checking…' : 'Unlock'}</button>
+        {err && <div className="gerr">{err}</div>}
+        <a className="glink" href="/preview">What is Sparks Command?</a>
       </div>
     </div>
   );
 }
-
-export { clearAccess };
