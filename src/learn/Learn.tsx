@@ -4,6 +4,11 @@ import { SECTIONS, type Module } from './types';
 import { MODULES, PASS, current, signIn, update, signOut, students, questionsFor, progress, type Student, type Track } from './store';
 import { KEYS } from './keys';
 import { DEEP, GLOSSARY } from './deep';
+import { CH1 } from './chapters1';
+import { CH2 } from './chapters2';
+import { CH3 } from './chapters3';
+
+const CHAPTERS: Record<string, string> = { ...CH1, ...CH2, ...CH3 };
 import './learn.css';
 
 // ── tiny markup renderer ──
@@ -195,7 +200,8 @@ function ModuleView({ s, m, onBack, onChange, onNext }: { s: Student; m: Module;
         <button className="lnlink" onClick={onBack}>‹ All modules</button>
         <div className="lnkick">Module {String(idx + 1).padStart(2, '0')} · {SECTIONS.find(x => x.id === m.section)!.name}</div>
         <h1>{m.title}</h1>
-        <article className="lnles"><Rich text={m.core} /></article>
+        <article className="lnsum"><div className="lnoph">Overview</div><div className="lnles"><Rich text={m.core} /></div></article>
+        {CHAPTERS[m.id] && <article className="lnchap"><div className="lnoph">Chapter {String(idx + 1).padStart(2, '0')} · Reading</div><div className="lnles"><Rich text={CHAPTERS[m.id]} /></div></article>}
         {s.track === 'operator' && <article className="lnop"><div className="lnoph">Operator deep-dive</div><Rich text={m.operator} /></article>}
         {DEEP[m.id] && <ReadMore text={DEEP[m.id]} />}
 
@@ -290,7 +296,7 @@ function StudyGuide({ s, onBack }: { s: Student; onBack(): void }) {
       </div>
       <main className="lnmod">
         <h1>Study guide</h1>
-        <p className="lnlead">Every lesson and the key points each knowledge check covers. {s.track === 'operator' ? 'Operator deep-dives and operator points are included.' : 'Switch to the operator track on the course page to add the operator material.'}</p>
+        <p className="lnlead">Every overview, chapter, worked example and key point, plus a glossary. {s.track === 'operator' ? 'Operator deep-dives and operator points are included.' : 'Switch to the operator track on the course page to add the operator material.'}</p>
         <nav className="lntoc">
           {SECTIONS.map(sec => (
             <div key={sec.id}><b>{sec.name}</b>
@@ -303,7 +309,8 @@ function StudyGuide({ s, onBack }: { s: Student; onBack(): void }) {
           <article key={m.id} id={m.id} className="lnsmod">
             <div className="lnkick">Module {String(i + 1).padStart(2, '0')} · {SECTIONS.find(x => x.id === m.section)!.name}</div>
             <h2>{m.title}</h2>
-            <div className="lnles"><Rich text={m.core} /></div>
+            <div className="lnsum"><div className="lnoph">Overview</div><div className="lnles"><Rich text={m.core} /></div></div>
+            {CHAPTERS[m.id] && <div className="lnchap"><div className="lnoph">Chapter reading</div><div className="lnles"><Rich text={CHAPTERS[m.id]} /></div></div>}
             {s.track === 'operator' && <div className="lnop"><div className="lnoph">Operator deep-dive</div><Rich text={m.operator} /></div>}
             {DEEP[m.id] && <div className="lnmore open"><div className="lnoph">Read more</div><div className="lnles"><Rich text={DEEP[m.id]} /></div></div>}
             <KeyPoints m={m} track={s.track} />
