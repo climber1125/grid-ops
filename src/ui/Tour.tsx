@@ -71,29 +71,27 @@ async function radioLine(m: { id: number; from: string; text: string }) {
 type Cap = { id: string; text: string; focus?: string; card?: 'intro' | 'dev' | 'end' };
 const STEPS: Cap[] = [
   { id: 's01', text: 'Sparks Command is a distribution control room simulator. You run the system for a small city utility: three substations, six feeders, about four thousand customers, and line crews working in the field.', focus: '.mainpane' },
-  { id: 's02', text: "Everything here is live: power flow, crews, calls and radio. It's mid-afternoon, crews are on routine work orders, and the board is quiet.", focus: '.bottomrow > :first-child' },
+  { id: 's02', text: "Everything here is live: power flow, crews, calls and radio. Right now the board is quiet.", focus: '.bottomrow > :first-child' },
   { id: 's03', text: 'Breaker CB-2110 just tripped and locked out. SCADA throws the alarm, and the downtown feeder goes dark on the map, including City Hall and the 911 center.', focus: '.bottomrow > :last-child' },
   { id: 's04', text: 'Customer calls land in the outage management system. It groups them into one incident and predicts which device operated, the way a real OMS does.', focus: '.rightcol > :first-child' },
   { id: 's05', text: 'Dispatch a crew. Key up and talk like a real radio, or tap if you prefer. The crew answers in their own voice and rolls.', focus: '.rightcol > :last-child' },
   { id: 's06', text: 'Drive time is real and patrols take time, so the clock can be sped up.', focus: '.mainpane' },
-  { id: 's07', text: 'The crew found a limb burned into the primary between S-2116 and S-2114, and they want it isolated. Now the moves have to be right, and in the right order.', focus: '.mainpane' },
+  { id: 's07', text: 'The crew found a limb burned into the primary and wants it isolated. Now the moves have to be right, and in the right order.', focus: '.mainpane' },
   { id: 's08', text: 'S-2116 has SCADA control, so it opens remotely.', focus: '.mainpane' },
-  { id: 's09', text: "S-2114 is manual, so it goes out as a written switching order. The crew repeats it back, you confirm, then they perform. That's switching discipline, and the sim enforces it on every step.", focus: '.mainpane' },
+  { id: 's09', text: "S-2114 is manual, so it goes out as a written order. The crew repeats it back, you confirm, they perform. The sim enforces that on every step.", focus: '.mainpane' },
   { id: 's10', text: 'With the fault boxed in, restore everyone you can. Re-close the breaker, then back-feed the far end from the neighboring feeder through a tie switch.', focus: '.mainpane' },
-  { id: 's11', text: 'The crew requests a clearance on the dead section. Issue it only after isolation is verified. Close a switch into a section under clearance, and the sim records it as a safety violation.', focus: '.mainpane' },
+  { id: 's11', text: 'The crew requests a clearance on the dead section. Issue it only after isolation is verified. Close into a section under clearance and the sim logs a safety violation.', focus: '.mainpane' },
   { id: 's12', text: 'Repairs done. The crew releases the clearance, the system goes back to normal, and the incident is closed.', focus: '.mainpane' },
   { id: 's13', text: 'Then the after-action report: dispatch times, customer minutes out, every objective and every safety violation, all timestamped. The debrief runs on facts, not memory.', focus: '.modal' },
-  { id: 's14', text: 'That was one scenario. There are more: storm response, a critical facility outage, a communications failure, an electrical contact rescue, and a switching exercise builder for writing your own orders.', focus: '.modal' },
+  { id: 's14', text: 'That was one scenario. There are more, from storms to an electrical contact rescue, plus an exercise builder and a built-in course with lessons and knowledge checks on every topic.', focus: '.modal' },
   { id: 's15', text: 'Now in development: your own training yard built into the map, with real crews in the field. Phones in their pockets, tags on the poles, switching orders sent to the truck, and clearances requested from the pole.', card: 'dev' },
   { id: 's16', text: 'Sparks Command. Built by a lineman, for the people who train them.', card: 'end' },
 ];
 
 const KEY_LINES = [
   /responding to INC-/, /Found a/,
-  /Switching order SO-1041, step 1/, /repeating, switching order SO-1041/, /That's correct, 233\. Perform/,
-  /Requesting a clearance/,
-  /Clearance CL-\d+ is issued/, /repeating, clearance CL-/,
-  /Releasing clearance/, /clearance CL-\d+ released/,
+  /Switching order SO-1041, step 1/, /repeating, switching order SO-1041/,
+  /Clearance CL-\d+ is issued/, /Releasing clearance/,
 ];
 const isKey = (text: string) => KEY_LINES.some(r => r.test(text));
 
@@ -164,7 +162,7 @@ export function Tour({ api }: { api: TourApi }) {
       const startT = e.s.t;
       setFf(label);
       while (!done() && e.s.t - startT < maxSim) {
-        for (let i = 0; i < 40 && !done(); i++) e.advance(1);
+        for (let i = 0; i < 60 && !done(); i++) e.advance(1);
         e.notify();
         const mins = Math.round((e.s.t - startT) / 60);
         setFf(`${label} · +${mins} min`);
@@ -181,15 +179,13 @@ export function Tour({ api }: { api: TourApi }) {
       const o = E().s.orders[oid];
       E().issueStep(oid);
       if (o.steps[idx].exec === 'SCADA') return;
-      if (voice) await live(() => o.steps[idx].status === 'RepeatBack', 30000);
-      else await jump(() => o.steps[idx].status === 'RepeatBack', 'Switching');
+      await jump(() => o.steps[idx].status === 'RepeatBack', 'Switching', 600);
       if (voice) {
         const unit = o.steps[idx].exec;
         await opSay('op|perform', `That's correct, ${unit}. Perform.`);
         seenR = E().s.radio.at(-1)?.id ?? seenR;
         E().voiceTx("that's correct, perform", `That's correct, ${unit}. Perform.`);
         if (o.steps[idx].status === 'RepeatBack') E().confirmRepeat(oid, true);
-        await live(() => false, 1200);
       } else E().confirmRepeat(oid, true);
       await jump(() => ['Done', 'Failed'].includes(o.steps[idx].status), voice ? 'Crew switching' : 'Switching');
     };
@@ -202,7 +198,7 @@ export function Tour({ api }: { api: TourApi }) {
     // Lockout
     await jump(() => E().s.scen.flags.lockT !== undefined, 'Shift in progress', 120);
     api.alarm(); mark('alarm');
-    await wait(1600);
+    await wait(1000);
     await say(2);
     // Calls
     E().s.paused = false; E().setSpeed(1);
@@ -238,7 +234,7 @@ export function Tour({ api }: { api: TourApi }) {
     await wait(600);
     await say(8);
     await step(o.id, 0, true);
-    await jump(() => !!pend('clearance') && E().s.radio.some(m => /Requesting a clearance/.test(m.text) && voiced.has(m.id)), 'Crew switching', 900);
+    await jump(() => !!pend('clearance'), 'Crew switching', 900);
     // Restore
     api.setTab('gis'); await wait(500); safeFly([33.218, -97.128], 14);
     await say(9);
@@ -254,14 +250,13 @@ export function Tour({ api }: { api: TourApi }) {
     await say(10);
     const clr = pend('clearance');
     if (clr) E().approve(clr.id);
-    await live(() => E().s.radio.some(m => /repeating, clearance CL-/.test(m.text) && voiced.has(m.id)), 25000);
-    await opSay('op|correct', "That's correct, 233.");
+    await live(() => E().s.radio.some(m => /Clearance CL-\d+ is issued/.test(m.text) && voiced.has(m.id)), 15000);
     // Release and back to normal
     api.setTab('gis');
-    await jump(() => !!pend('release'), 'Repairs underway', 9000);
+    await jump(() => !!pend('release') && E().s.radio.some(m => /Releasing clearance/.test(m.text) && voiced.has(m.id)), 'Repairs underway', 9000);
     const rel = pend('release');
     if (rel) E().approve(rel.id);
-    await live(() => E().s.radio.some(m => /clearance CL-\d+ released/.test(m.text) && voiced.has(m.id)), 15000);
+    await jump(() => false, 'Releasing', 20);
     const o3 = E().newOrder('Restore normal IW-2110', [{ dev: 'S-2114', action: 'close', exec: '233' }, { dev: 'TS-12', action: 'open', exec: '230' }, { dev: 'S-2116', action: 'close', exec: 'SCADA' }]);
     E().activateOrder(o3.id);
     for (let i = 0; i < 3; i++) await step(o3.id, i, false);
@@ -312,7 +307,7 @@ export function Tour({ api }: { api: TourApi }) {
         <div className="tcard">
           <div className="tlogo">SME</div>
           <h1>How Sparks Command works</h1>
-          <p>Watch a feeder lockout handled start to finish on the live simulator, with narration and crew radio. About five minutes. Turn your sound on.</p>
+          <p>Watch a feeder lockout handled start to finish on the live simulator, with narration and crew radio. About three and a half minutes. Turn your sound on.</p>
           <div className="tbtns">
             <button className="tgo" onClick={run}>▶ Start the tour</button>
             <button className="tghost" onClick={exit}>Skip to the simulator</button>

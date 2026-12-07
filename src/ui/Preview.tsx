@@ -14,7 +14,7 @@ export default function Preview() {
 
       <main>
         <h1>How Sparks Command works</h1>
-        <p className="lead">A distribution control room simulator for training system operators and the line crews who work with them. Watch a feeder lockout handled start to finish, with the crew radio, the switching and the clearance.</p>
+        <p className="lead">A distribution control room simulator for training system operators and the line crews who work with them. Watch a feeder lockout handled start to finish, with the crew radio, the switching and the clearance. About four minutes.</p>
 
         <video className="pvvid" src="/tour/sparks-command-tour.mp4" poster="/tour/poster.jpg" controls playsInline preload="metadata" />
 
