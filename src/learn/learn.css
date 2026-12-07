@@ -107,3 +107,18 @@ html, body { background: #0a1017; }
   .lnsmod { break-inside: auto; border-color: #ccc; }
   .lnsmod h2 { break-after: avoid; }
 }
+
+.lnmore { margin-top: 18px; border: 1px solid #1f2c39; border-radius: 8px; background: #0d151e; }
+.lnmore.open { padding: 4px 16px 10px; }
+.lnmore .lnoph { margin-top: 10px; }
+.lnmoreh { width: 100%; text-align: left; background: none; border: none; color: #8fd0f0; font-size: 15px; font-weight: 600; padding: 12px 16px; cursor: pointer; }
+.lnmore.open .lnmoreh { padding: 10px 0; }
+.lngloss { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 24px; margin: 0; }
+.lngloss div { padding: 8px 0; border-bottom: 1px solid #1c2733; }
+.lngloss dt { font-weight: 700; color: #eef4fa; }
+.lngloss dd { margin: 2px 0 0; color: #a9bccd; line-height: 1.45; }
+@media print {
+  .lnstudy .lnmore { background: #fff !important; border-color: #999 !important; }
+  .lnstudy .lngloss dt, .lnstudy .lngloss dd { color: #111 !important; }
+  .lnstudy .lngloss div { border-color: #ccc; break-inside: avoid; }
+}
