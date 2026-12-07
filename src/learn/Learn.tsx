@@ -1,7 +1,7 @@
 // /learn — the course: lessons, knowledge checks, sim drills and a completion record.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { SECTIONS, type Module } from './types';
-import { MODULES, PASS, current, signIn, update, signOut, students, questionsFor, progress, type Student, type Track } from './store';
+import { MODULES, PASS, current, signIn, update, signOut, students, questionsFor, progress, syncDown, syncUp, type Student, type Track } from './store';
 import { KEYS } from './keys';
 import { DEEP, GLOSSARY } from './deep';
 import { CH1 } from './chapters1';
@@ -72,6 +72,9 @@ export default function Learn() {
   const [record, setRecord] = useState(false);
   const [study, setStudy] = useState(() => new URLSearchParams(location.search).has('study'));
   const refresh = () => setS(current());
+  // Pick up progress saved from this student's other devices.
+  const who = s?.name;
+  useEffect(() => { if (who) syncDown(who).then(ch => { if (ch) setS(current()); syncUp(who); }); }, [who]);
 
   if (!s) return <SignIn onIn={st => setS(st)} />;
   if (record) return <Record s={s} onBack={() => setRecord(false)} />;
@@ -152,9 +155,9 @@ function SignIn({ onIn }: { onIn(s: Student): void }) {
       <div className="lnsign">
         <div className="lnlogo big">SME</div>
         <h1>Distribution operations course</h1>
-        <p className="lndim">Progress saves on this device under your name.</p>
+        <p className="lndim">Use the same full name on every device so your progress follows you and your instructor can see it.</p>
         {list.length > 0 && <div className="lnpick">{list.map(st => <button key={st.name} className="lnchip" onClick={() => onIn(signIn(st.name))}>{st.name} · {progress(st).pct}%</button>)}</div>}
-        <input className="lnin" placeholder="Your name" value={name} onChange={ev => setName(ev.target.value)} onKeyDown={ev => ev.key === 'Enter' && name.trim() && onIn(signIn(name, track))} />
+        <input className="lnin" placeholder="Your full name (first and last)" value={name} onChange={ev => setName(ev.target.value)} onKeyDown={ev => ev.key === 'Enter' && name.trim() && onIn(signIn(name, track))} />
         <div className="lntrack c">
           {(['core', 'operator'] as Track[]).map(t => <button key={t} className={`lnchip ${track === t ? 'on' : ''}`} onClick={() => setTrack(t)}>{t === 'core' ? 'Lineman (core)' : 'Control room operator'}</button>)}
         </div>
