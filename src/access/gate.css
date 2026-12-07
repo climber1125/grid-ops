@@ -42,3 +42,23 @@ body:has(.ws.phone) .gchip { bottom: calc(66px + env(safe-area-inset-bottom)); }
 .gitem.dim { opacity: .7; }
 .gbtn.ghost { background: none; color: #8fd0f0; }
 .gadmin header .grow { gap: 14px; align-items: center; }
+
+.gsel { text-align: left; letter-spacing: 0; font-family: inherit; font-size: 15px; padding: 8px 10px; }
+.gtable { display: flex; flex-direction: column; gap: 6px; }
+.gtr { display: grid; grid-template-columns: 2fr 1.6fr .8fr 1fr; gap: 10px; align-items: center; width: 100%; text-align: left; background: none; border: none; color: inherit; font: inherit; font-size: 14px; padding: 8px 10px; cursor: pointer; }
+.gth { color: #8296a8; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; cursor: default; }
+.gtr small { display: block; color: #8296a8; font-size: 12px; }
+.gstu { background: #111a24; border: 1px solid #22303f; border-radius: 8px; }
+.gstu.open { border-color: #3a8fb7; }
+.gbar { display: inline-block; width: 70px; height: 8px; background: #1c2733; border-radius: 4px; margin-right: 8px; vertical-align: middle; overflow: hidden; }
+.gbar i { display: block; height: 100%; background: #3f9a62; }
+.gcells { display: flex; flex-wrap: wrap; gap: 3px; padding: 0 10px 10px; }
+.gcell { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; background: #1c2733; color: #5d7184; font: 600 10px ui-monospace, Menlo, monospace; }
+.gcell.p { background: #1d5c38; color: #c8f2d6; }
+.gcell.f { background: #6b4a12; color: #ffe2a0; }
+.gcell.r { background: #24384a; color: #a9bccd; }
+.gdetail { border-top: 1px solid #22303f; padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 2px; }
+.gdrow { display: grid; grid-template-columns: 2fr 1.6fr .8fr; gap: 8px; font-size: 13px; padding: 3px 0; border-bottom: 1px solid #172230; }
+.gok { color: #8fe0ad; } .gno { color: #f0b07a; }
+.glegend { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: #8296a8; margin-top: 4px; }
+@media (max-width: 600px) { .gtr { grid-template-columns: 1.6fr 1.3fr .7fr; } .gtr > span:nth-child(4) { display: none; } .gdrow { grid-template-columns: 1fr; gap: 0; } }

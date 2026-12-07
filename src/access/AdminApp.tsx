@@ -1,6 +1,7 @@
 // /access — instructor page: class passwords, trial codes, and signing this device out.
 import { useEffect, useState } from 'react';
 import { call, ownerPw, ownerSignIn, left, lockDevice } from './license';
+import { StudentProgress } from './Progress';
 import './gate.css';
 
 type Code = { code: string; name: string; days: number; createdAt: number; activatedAt: number | null; expiresAt: number | null; revoked: boolean; lastSeen: number | null };
@@ -77,6 +78,8 @@ export default function AdminApp() {
     <div className="gadmin">
       <header><b>Instructor access</b><span className="grow"><a href="/">Simulator</a><a href="/learn">Course</a><button className="glink" onClick={() => { lockDevice(); location.href = '/'; }}>Sign this device out</button></span></header>
       {msg && <div className="gmsg">{msg}</div>}
+
+      <StudentProgress admin={pw} />
 
       <section className="gsec">
         <h2>{editId ? 'Change class password' : 'Class passwords'}</h2>
