@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { SECTIONS, type Module } from './types';
 import { MODULES, PASS, current, signIn, update, signOut, students, questionsFor, progress, type Student, type Track } from './store';
+import { KEYS } from './keys';
 import './learn.css';
 
 // ── tiny markup renderer ──
@@ -35,6 +36,17 @@ function Rich({ text }: { text: string }) {
   return <>{out}</>;
 }
 
+function KeyPoints({ m, track }: { m: Module; track: Track }) {
+  const keys = (KEYS[m.id] ?? []).filter(k => track === 'operator' || !k.startsWith('op:'));
+  if (!keys.length) return null;
+  return (
+    <section className="lnkeys">
+      <div className="lnoph">Key points to know</div>
+      <ul>{keys.map((k, i) => <li key={i}>{k.startsWith('op:') ? <><span className="lntag">Operator</span> {k.slice(3).trim()}</> : k}</li>)}</ul>
+    </section>
+  );
+}
+
 const drillHref = (scen?: string) => (scen === 'X' ? '/?instructor' : scen ? `/?scen=${scen}` : '/');
 const fmt = (t: number) => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
 
@@ -42,10 +54,12 @@ export default function Learn() {
   const [s, setS] = useState<Student | null>(() => current());
   const [open, setOpen] = useState<string | null>(() => new URLSearchParams(location.search).get('m'));
   const [record, setRecord] = useState(false);
+  const [study, setStudy] = useState(() => new URLSearchParams(location.search).has('study'));
   const refresh = () => setS(current());
 
   if (!s) return <SignIn onIn={st => setS(st)} />;
   if (record) return <Record s={s} onBack={() => setRecord(false)} />;
+  if (study) return <StudyGuide s={s} onBack={() => { setStudy(false); history.replaceState(null, '', '/learn'); }} />;
   const mod = MODULES.find(m => m.id === open);
   if (mod) return <ModuleView s={s} m={mod} onBack={() => { setOpen(null); history.replaceState(null, '', '/learn'); }} onChange={refresh} onNext={id => { setOpen(id); window.scrollTo(0, 0); }} />;
 
@@ -63,6 +77,7 @@ export default function Learn() {
             <div className="lnring" style={{ ['--p' as any]: p.pct }}><span>{p.pct}%</span></div>
             <div><b>{p.done} of {p.total}</b> modules passed</div>
             <button className="lnbtn sm" onClick={() => setRecord(true)}>Completion record</button>
+            <button className="lnbtn sm ghost" onClick={() => { setStudy(true); history.replaceState(null, '', '/learn?study'); window.scrollTo(0, 0); }}>📖 Study guide</button>
           </div>
         </div>
         <div className="lntrack">
@@ -172,6 +187,8 @@ function ModuleView({ s, m, onBack, onChange, onNext }: { s: Student; m: Module;
         <article className="lnles"><Rich text={m.core} /></article>
         {s.track === 'operator' && <article className="lnop"><div className="lnoph">Operator deep-dive</div><Rich text={m.operator} /></article>}
 
+        <KeyPoints m={m} track={s.track} />
+
         <section className="lndrill">
           <div className="lnoph">Practice it in the simulator</div>
           <p>{m.drill.text}</p>
@@ -246,6 +263,40 @@ function Record({ s, onBack }: { s: Student; onBack(): void }) {
         <div className="lnsig"><div>Instructor signature</div><div>Date</div></div>
         <p className="lndim" style={{ fontSize: 11 }}>Self-paced training record from the Sparks Command simulator. Scores are recorded on the device used.</p>
       </div>
+    </div>
+  );
+}
+
+function StudyGuide({ s, onBack }: { s: Student; onBack(): void }) {
+  return (
+    <div className="ln lnstudy">
+      <div className="lnnoprint lnrow lnstudybar">
+        <button className="lnlink" onClick={onBack}>‹ Back to the course</button>
+        <span className="sp" />
+        <span className="lndim">{s.track === 'core' ? 'Lineman (core) track' : 'Operator track'}</span>
+        <button className="lnbtn sm" onClick={() => window.print()}>Print or save as PDF</button>
+      </div>
+      <main className="lnmod">
+        <h1>Study guide</h1>
+        <p className="lnlead">Every lesson and the key points each knowledge check covers. {s.track === 'operator' ? 'Operator deep-dives and operator points are included.' : 'Switch to the operator track on the course page to add the operator material.'}</p>
+        <nav className="lntoc">
+          {SECTIONS.map(sec => (
+            <div key={sec.id}><b>{sec.name}</b>
+              <ol>{MODULES.filter(m => m.section === sec.id).map(m => <li key={m.id} value={MODULES.indexOf(m) + 1}><a href={`#${m.id}`}>{m.title}</a></li>)}</ol>
+            </div>
+          ))}
+        </nav>
+        {MODULES.map((m, i) => (
+          <article key={m.id} id={m.id} className="lnsmod">
+            <div className="lnkick">Module {String(i + 1).padStart(2, '0')} · {SECTIONS.find(x => x.id === m.section)!.name}</div>
+            <h2>{m.title}</h2>
+            <div className="lnles"><Rich text={m.core} /></div>
+            {s.track === 'operator' && <div className="lnop"><div className="lnoph">Operator deep-dive</div><Rich text={m.operator} /></div>}
+            <KeyPoints m={m} track={s.track} />
+            <a className="lnlink lnnoprint" href={`/learn?m=${m.id}`}>Take the knowledge check ›</a>
+          </article>
+        ))}
+      </main>
     </div>
   );
 }
