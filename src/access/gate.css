@@ -62,3 +62,8 @@ body:has(.ws.phone) .gchip { bottom: calc(66px + env(safe-area-inset-bottom)); }
 .gok { color: #8fe0ad; } .gno { color: #f0b07a; }
 .glegend { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: #8296a8; margin-top: 4px; }
 @media (max-width: 600px) { .gtr { grid-template-columns: 1.6fr 1.3fr .7fr; } .gtr > span:nth-child(4) { display: none; } .gdrow { grid-template-columns: 1fr; gap: 0; } }
+
+.groster { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #22303f; padding-top: 10px; margin-top: 4px; }
+.gta { text-align: left; letter-spacing: 0; font: 15px/1.5 ui-monospace, Menlo, monospace; resize: vertical; }
+.gwait { opacity: .7; }
+.gwait .gtr { cursor: default; }

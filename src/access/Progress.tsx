@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { MODULES } from '../learn/store';
 
 type Result = { score: number; total: number; passed: boolean; at: number; tries: number };
-type Rec = { key: string; name: string; track: 'core' | 'operator'; results: Record<string, Result>; read: Record<string, number>; drills: Record<string, number>; group: string; groupName: string; updatedAt: number; created: number };
+type Rec = { key: string; studentId?: string; name: string; track: 'core' | 'operator'; results: Record<string, Result>; read: Record<string, number>; drills: Record<string, number>; group: string; groupName: string; updatedAt: number; created: number };
 type ClassInfo = { id: string; name: string; endsAt: number; off: boolean };
 
 const ago = (t: number) => {
@@ -20,6 +20,7 @@ async function post(body: Record<string, unknown>) {
 export function StudentProgress({ admin }: { admin: string }) {
   const [recs, setRecs] = useState<Rec[]>([]);
   const [classes, setClasses] = useState<ClassInfo[]>([]);
+  const [rosters, setRosters] = useState<Record<string, { name: string; sid: string }[]>>({});
   const [group, setGroup] = useState<string>('all');
   const [open, setOpen] = useState<string | null>(null);
   const [msg, setMsg] = useState('Loading…');
@@ -27,7 +28,7 @@ export function StudentProgress({ admin }: { admin: string }) {
   const load = async () => {
     try {
       const r = await post({ action: 'list', admin });
-      if (r.ok) { setRecs(r.records); setClasses(r.classes); setMsg(''); } else setMsg(r.error ?? 'Could not load progress');
+      if (r.ok) { setRecs(r.records); setClasses(r.classes); setRosters(r.rosters ?? {}); setMsg(''); } else setMsg(r.error ?? 'Could not load progress');
     } catch { setMsg('Can\'t reach the server.'); }
   };
   useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -39,6 +40,11 @@ export function StudentProgress({ admin }: { admin: string }) {
     return [...seen.entries()].filter(([id]) => recs.some(r => r.group === id) || classes.some(c => c.id === id && !c.off && c.endsAt > Date.now()));
   }, [recs, classes]);
   const shown = recs.filter(r => group === 'all' || r.group === group).sort((a, b) => a.name.localeCompare(b.name));
+  // Students on a roster who haven't opened the course yet.
+  const waiting = Object.entries(rosters).filter(([g]) => group === 'all' || g === group).flatMap(([g, list]) => {
+    const cname = classes.find(c => c.id === g)?.name ?? '';
+    return list.filter(x => !recs.some(r => r.group === g && r.studentId === x.sid)).map(x => ({ ...x, cname }));
+  });
 
   const summary = (r: Rec) => {
     const res = Object.values(r.results);
@@ -48,10 +54,10 @@ export function StudentProgress({ admin }: { admin: string }) {
   };
 
   const csv = () => {
-    const head = ['Student', 'Class', 'Track', 'Modules passed', 'Average best score', 'Last active', ...MODULES.map((m, i) => `${i + 1}. ${m.title}`)];
+    const head = ['Student', 'Student ID', 'Class', 'Track', 'Modules passed', 'Average best score', 'Last active', ...MODULES.map((m, i) => `${i + 1}. ${m.title}`)];
     const rows = shown.map(r => {
       const s = summary(r);
-      return [r.name, r.groupName, r.track, `${s.passed}/${MODULES.length}`, s.avg === null ? '' : `${s.avg}%`, new Date(r.updatedAt).toLocaleString(),
+      return [r.name, r.studentId ?? '', r.groupName, r.track, `${s.passed}/${MODULES.length}`, s.avg === null ? '' : `${s.avg}%`, new Date(r.updatedAt).toLocaleString(),
         ...MODULES.map(m => { const x = r.results[m.id]; return x ? `${x.passed ? 'Passed' : 'Not passed'} ${pct(x)}% (${x.tries} tries)` : r.read[m.id] ? 'Read' : ''; })];
     });
     const text = [head, ...rows].map(row => row.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
@@ -68,7 +74,7 @@ export function StudentProgress({ admin }: { admin: string }) {
   return (
     <section className="gsec">
       <h2>Student progress</h2>
-      <p className="gdim">Updates as students work. Each student is listed under the class password they unlocked with.</p>
+      <p className="gdim">Updates as students work. Each student is listed under their class.</p>
       <div className="grow">
         <select className="gin gsel" value={group} onChange={ev => setGroup(ev.target.value)}>
           <option value="all">All classes ({recs.length})</option>
@@ -78,8 +84,8 @@ export function StudentProgress({ admin }: { admin: string }) {
         <button className="gbtn sm" disabled={!shown.length} onClick={csv}>Export spreadsheet (CSV)</button>
       </div>
       {msg && <div className="gdim">{msg}</div>}
-      {!msg && !shown.length && <div className="gdim">No students yet. They show up here after they enter their name in the course.</div>}
-      {shown.length > 0 && (
+      {!msg && !shown.length && !waiting.length && <div className="gdim">No students yet. They show up here after they sign in to the course.</div>}
+      {(shown.length > 0 || waiting.length > 0) && (
         <div className="gtable">
           <div className="gtr gth"><span>Student</span><span>Modules passed</span><span>Avg score</span><span>Last active</span></div>
           {shown.map(r => {
@@ -88,7 +94,7 @@ export function StudentProgress({ admin }: { admin: string }) {
             return (
               <div key={r.key} className={`gstu ${isOpen ? 'open' : ''}`}>
                 <button className="gtr" onClick={() => setOpen(isOpen ? null : r.key)}>
-                  <span><b>{r.name}</b><small>{r.track === 'operator' ? 'Operator' : 'Lineman'}{group === 'all' ? ` · ${r.groupName}` : ''}</small></span>
+                  <span><b>{r.name}</b><small>{r.studentId ? `ID ${r.studentId} · ` : ''}{r.track === 'operator' ? 'Operator' : 'Lineman'}{group === 'all' ? ` · ${r.groupName}` : ''}</small></span>
                   <span><span className="gbar"><i style={{ width: `${(s.passed / MODULES.length) * 100}%` }} /></span>{s.passed}/{MODULES.length}</span>
                   <span>{s.avg === null ? '—' : `${s.avg}%`}</span>
                   <span>{ago(r.updatedAt)}</span>
@@ -118,6 +124,9 @@ export function StudentProgress({ admin }: { admin: string }) {
               </div>
             );
           })}
+          {waiting.map(x => (
+            <div key={x.cname + x.sid} className="gstu gwait"><div className="gtr"><span><b>{x.name}</b><small>ID {x.sid}{group === 'all' ? ` · ${x.cname}` : ''}</small></span><span className="gdim">Hasn't signed in yet</span><span>—</span><span>—</span></div></div>
+          ))}
           <div className="glegend"><span className="gcell p">✔</span> passed <span className="gcell f">!</span> taken, not passed <span className="gcell r">·</span> read only <span className="gcell">·</span> not started</div>
         </div>
       )}

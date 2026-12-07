@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { call, ownerPw, ownerSignIn, left, lockDevice } from './license';
 import { StudentProgress } from './Progress';
+import { Roster, type RosterEntry } from './Roster';
 import './gate.css';
 
 type Code = { code: string; name: string; days: number; createdAt: number; activatedAt: number | null; expiresAt: number | null; revoked: boolean; lastSeen: number | null };
@@ -17,6 +18,8 @@ export default function AdminApp() {
   const [authed, setAuthed] = useState(false);
   const [codes, setCodes] = useState<Code[]>([]);
   const [cls, setCls] = useState<Cls[]>([]);
+  const [rosters, setRosters] = useState<Record<string, RosterEntry[]>>({});
+  const [rosterOpen, setRosterOpen] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
   // class form
   const [cName, setCName] = useState('');
@@ -31,7 +34,7 @@ export default function AdminApp() {
 
   const load = async (p = pw) => {
     const r = await call({ action: 'list', admin: p });
-    if (r.ok) { setCodes(r.codes); setCls(r.classes ?? []); setAuthed(true); } else { setAuthed(false); setMsg(r.error ?? 'Sign-in failed'); }
+    if (r.ok) { setCodes(r.codes); setCls(r.classes ?? []); setRosters(r.rosters ?? {}); setAuthed(true); } else { setAuthed(false); setMsg(r.error ?? 'Sign-in failed'); }
   };
   useEffect(() => { if (pw) load().catch(() => setMsg('Can\'t reach the server.')); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -53,7 +56,10 @@ export default function AdminApp() {
   const copy = (t: string, label = 'Copied') => { navigator.clipboard?.writeText(t).then(() => setMsg(label), () => setMsg(t)); };
   const saveClass = async () => {
     const r = await call({ action: 'classSet', admin: pw, id: editId, name: cName, password: cPw, endsAt: endOf(cEnd) });
-    if (r.ok) { setMsg(`Saved. Students enter "${cPw}" at ${location.origin}`); setCName(''); setCPw(''); setEditId(null); load(); }
+    if (r.ok) {
+      setMsg(cPw ? `Saved. Students enter "${cPw}" or their student ID at ${location.origin}` : 'Saved. Add the roster below; students sign in with their student IDs.');
+      setCName(''); setCPw(''); setEditId(null); if (!editId && r.id) setRosterOpen(r.id); load();
+    }
     else setMsg(r.error ?? 'Failed');
   };
   const edit = (c: Cls) => { setEditId(c.id); setCName(c.name); setCPw(c.password); setCEnd(isoDay(Math.max(c.endsAt, now + 86400000))); window.scrollTo(0, 0); };
@@ -82,32 +88,34 @@ export default function AdminApp() {
       <StudentProgress admin={pw} />
 
       <section className="gsec">
-        <h2>{editId ? 'Change class password' : 'Class passwords'}</h2>
-        <p className="gdim">One password for the whole class. It opens the simulator and the course on any device until the end date, then stops working. Changing or turning it off locks everyone out within 10 minutes.</p>
+        <h2>{editId ? 'Change class' : 'Classes and student IDs'}</h2>
+        <p className="gdim">Give each student their own ID from the class roster, or one shared class password, or both. Access ends on the class end date. Turning a class off locks everyone in it out within 10 minutes.</p>
         <div className="gnew">
           <input className="gin" placeholder="Class name (e.g. Distribution ops, Dec)" value={cName} onChange={ev => setCName(ev.target.value)} />
-          <input className="gin gpwin" placeholder="Password" value={cPw} onChange={ev => setCPw(ev.target.value)} />
+          <input className="gin gpwin" placeholder="Class password (optional)" value={cPw} onChange={ev => setCPw(ev.target.value)} />
           <label>Ends <input className="gin gdate" type="date" value={cEnd} min={isoDay(now)} onChange={ev => setCEnd(ev.target.value)} /></label>
-          <button className="gbtn" disabled={!cPw.trim() || !cEnd} onClick={saveClass}>{editId ? 'Save' : 'Add class'}</button>
+          <button className="gbtn" disabled={!cName.trim() || !cEnd} onClick={saveClass}>{editId ? 'Save' : 'Add class'}</button>
           {editId && <button className="gbtn sm ghost" onClick={() => { setEditId(null); setCName(''); setCPw(''); }}>Cancel</button>}
         </div>
         <div className="glist">
           {active.map(c => (
             <div key={c.id} className="gitem">
               <div><b>{c.name}</b> <span className="gtag on">ENDS {day(c.endsAt).toUpperCase()}</span>
-                <div className="gpwshow">Password: <b className="mono">{c.password}</b></div></div>
+                <div className="gpwshow">{c.password ? <>Class password: <b className="mono">{c.password}</b></> : 'Student IDs only'} · {(rosters[c.id] ?? []).length} on roster</div></div>
               <div className="grow">
-                <button className="gbtn sm" onClick={() => copy(c.password, 'Password copied')}>Copy</button>
+                <button className="gbtn sm" onClick={() => setRosterOpen(rosterOpen === c.id ? null : c.id)}>{rosterOpen === c.id ? 'Close roster' : 'Students'}</button>
+                {c.password && <button className="gbtn sm ghost" onClick={() => copy(c.password, 'Password copied')}>Copy</button>}
                 <button className="gbtn sm ghost" onClick={() => edit(c)}>Change</button>
                 <button className="gbtn sm danger" onClick={() => classOff(c)}>Turn off</button>
               </div>
+              {rosterOpen === c.id && <Roster key={c.id + (rosters[c.id] ?? []).length} admin={pw} classId={c.id} className={c.name} roster={rosters[c.id] ?? []} onSaved={load} />}
             </div>
           ))}
           {!active.length && <div className="gdim">No class is open right now. Add one above.</div>}
           {old.length > 0 && <button className="glink" onClick={() => setShowOld(!showOld)}>{showOld ? 'Hide' : 'Show'} ended classes ({old.length})</button>}
           {showOld && old.map(c => (
             <div key={c.id} className="gitem dim">
-              <div><b>{c.name}</b> <span className="gtag off">{c.off ? 'OFF' : 'ENDED'}</span><div className="gdim">Ended {day(c.endsAt)} · <span className="mono">{c.password}</span></div></div>
+              <div><b>{c.name}</b> <span className="gtag off">{c.off ? 'OFF' : 'ENDED'}</span><div className="gdim">Ended {day(c.endsAt)}{c.password ? <> · <span className="mono">{c.password}</span></> : null} · {(rosters[c.id] ?? []).length} students</div></div>
               <div className="grow"><button className="gbtn sm ghost" onClick={() => edit(c)}>Reopen</button></div>
             </div>
           ))}
