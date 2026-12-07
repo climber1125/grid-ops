@@ -4,8 +4,8 @@
 const KEY = 'gridops.access';
 const ENDPOINT = '/.netlify/functions/license';
 
-export type Kind = 'owner' | 'class' | 'trial' | 'dev';
-export type Access = { kind: Kind; name: string; expiresAt: number | null; secret: string };
+export type Kind = 'owner' | 'class' | 'student' | 'trial' | 'dev';
+export type Access = { kind: Kind; name: string; expiresAt: number | null; secret: string; className?: string };
 export type CheckResult = { ok: true; access: Access } | { ok: false; reason: 'none' | 'invalid' | 'revoked' | 'expired' | 'offline' };
 
 const read = (): Access | null => { try { const v = localStorage.getItem(KEY); return v ? JSON.parse(v) as Access : null; } catch { return null; } };
@@ -34,7 +34,7 @@ export async function unlock(secret?: string): Promise<CheckResult> {
   try {
     const r = await call({ action: 'unlock', secret: s });
     if (r.ok) {
-      const access: Access = { kind: r.kind, name: r.name, expiresAt: r.expiresAt ?? null, secret: s };
+      const access: Access = { kind: r.kind, name: r.name, expiresAt: r.expiresAt ?? null, secret: s, className: r.className };
       write(access);
       return { ok: true, access };
     }

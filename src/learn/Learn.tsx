@@ -9,6 +9,7 @@ import { CH2 } from './chapters2';
 import { CH3 } from './chapters3';
 
 const CHAPTERS: Record<string, string> = { ...CH1, ...CH2, ...CH3 };
+import { saved as savedAccess } from '../access/license';
 import './learn.css';
 
 // ── tiny markup renderer ──
@@ -67,7 +68,10 @@ const drillHref = (scen?: string) => (scen === 'X' ? '/?instructor' : scen ? `/?
 const fmt = (t: number) => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
 
 export default function Learn() {
-  const [s, setS] = useState<Student | null>(() => current());
+  // A student who unlocked with their ID is signed in as themselves; no name to type.
+  const acc = savedAccess();
+  const idName = acc?.kind === 'student' ? acc.name : null;
+  const [s, setS] = useState<Student | null>(() => { if (idName) { const c = current(); return c?.name === idName ? c : signIn(idName); } return current(); });
   const [open, setOpen] = useState<string | null>(() => new URLSearchParams(location.search).get('m'));
   const [record, setRecord] = useState(false);
   const [study, setStudy] = useState(() => new URLSearchParams(location.search).has('study'));
@@ -135,13 +139,14 @@ export default function Learn() {
 }
 
 function Header({ s, onOut }: { s: Student; onOut(): void }) {
+  const byId = savedAccess()?.kind === 'student';
   return (
     <header className="lnh">
       <a href="/learn" className="lnbrand"><span className="lnlogo">SME</span><b>Sparks Command</b><span className="lndim">Course</span></a>
       <span className="sp" />
       <span className="lnwho">{s.name}</span>
       <a href="/">Simulator</a>
-      <button className="lnlink" onClick={onOut}>Switch student</button>
+      {!byId && <button className="lnlink" onClick={onOut}>Switch student</button>}
     </header>
   );
 }

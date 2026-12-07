@@ -7,12 +7,9 @@
 // POST { action: 'list', admin }             -> { ok, records, classes }
 // POST { action: 'remove', admin, key }      -> { ok }
 import { getStore } from '@netlify/blobs';
-import { timingSafeEqual } from 'node:crypto';
+import { isAdmin, classByPassword, studentById, licStore } from '../lib/access.mjs';
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
-const isAdmin = pw => !!process.env.LICENSE_ADMIN_PW && typeof pw === 'string' && same(pw, process.env.LICENSE_ADMIN_PW);
-const classKey = p => String(p ?? '').toLowerCase().replace(/\s+/g, '');
 const nameKey = n => String(n ?? '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 60);
 const norm = c => String(c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
 
@@ -21,11 +18,12 @@ async function groupFor(secret) {
   const s = String(secret ?? '').trim();
   if (!s) return null;
   if (isAdmin(s)) return { id: 'instructor', name: 'Instructor' };
-  const lic = getStore({ name: 'licenses', consistency: 'strong' });
-  const classes = (await lic.get('_classes', { type: 'json' })) ?? [];
+  const lic = licStore();
   const now = Date.now();
-  const cls = classes.find(c => !c.off && c.endsAt > now && same(classKey(c.password), classKey(s)));
-  if (cls) return { id: `class-${cls.id}`, name: cls.name };
+  const st = await studentById(s, lic);
+  if (st && st.cls.endsAt > now) return { id: `class-${st.cls.id}`, name: st.cls.name, student: st.student };
+  const cls = await classByPassword(s, lic);
+  if (cls && cls.endsAt > now) return { id: `class-${cls.id}`, name: cls.name };
   const code = norm(s);
   if (code.length === 8) {
     const t = await lic.get(code, { type: 'json' });
@@ -58,15 +56,15 @@ export default async (req) => {
   if (body.action === 'save' || body.action === 'load') {
     const g = await groupFor(body.secret);
     if (!g) return json({ ok: false, reason: 'locked' }, 403);
-    const name = body.action === 'save' ? body.student?.name : body.name;
+    const name = g.student ? g.student.name : body.action === 'save' ? body.student?.name : body.name;
     const nk = nameKey(name);
     if (!nk) return json({ ok: false, error: 'No name' }, 400);
-    const key = `${g.id}/${encodeURIComponent(nk)}`;
+    const key = g.student ? `${g.id}/id-${g.student.sid}` : `${g.id}/${encodeURIComponent(nk)}`;
     const old = await store.get(key, { type: 'json' });
     if (body.action === 'load') return json({ ok: true, record: old ?? null });
     const s = body.student;
     const inc = {
-      name: String(s.name).trim().slice(0, 60), track: s.track === 'operator' ? 'operator' : 'core',
+      name: g.student ? g.student.name : String(s.name).trim().slice(0, 60), studentId: g.student?.sid ?? null, track: s.track === 'operator' ? 'operator' : 'core',
       results: s.results ?? {}, read: s.read ?? {}, drills: s.drills ?? {},
       group: g.id, groupName: g.name, created: old?.created ?? s.created ?? Date.now(), updatedAt: Date.now(),
     };
@@ -81,9 +79,11 @@ export default async (req) => {
     const { blobs } = await store.list();
     const records = [];
     for (const b of blobs) { const r = await store.get(b.key, { type: 'json' }); if (r) records.push({ key: b.key, ...r }); }
-    const lic = getStore({ name: 'licenses', consistency: 'strong' });
+    const lic = licStore();
     const classes = (await lic.get('_classes', { type: 'json' })) ?? [];
-    return json({ ok: true, records, classes: classes.map(c => ({ id: `class-${c.id}`, name: c.name, endsAt: c.endsAt, off: c.off })) });
+    const rosters = {};
+    for (const c of classes) rosters[`class-${c.id}`] = (await lic.get(`_roster:${c.id}`, { type: 'json' })) ?? [];
+    return json({ ok: true, records, classes: classes.map(c => ({ id: `class-${c.id}`, name: c.name, endsAt: c.endsAt, off: c.off })), rosters });
   }
   if (body.action === 'remove') {
     await store.delete(String(body.key ?? ''));

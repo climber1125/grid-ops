@@ -16,22 +16,18 @@
 // POST { action: 'classSet', admin, name, password, endsAt }  -> { ok }   add or replace a class password
 // POST { action: 'classOff', admin, id }                -> { ok }
 import { getStore } from '@netlify/blobs';
-import { timingSafeEqual, randomInt, randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
+import { CLASSES, rosterKey, same, isAdmin, classKey, classes as allClasses, roster, newId, classByPassword, studentById } from '../lib/access.mjs';
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const DAY = 86400000;
-const CLASSES = '_classes';
+const classes = store => allClasses(store);
 
 const norm = c => String(c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
 const pretty = c => `${c.slice(0, 4)}-${c.slice(4, 8)}`;
 const newCode = () => Array.from({ length: 8 }, () => ALPHA[randomInt(ALPHA.length)]).join('');
-const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
-const isAdmin = pw => !!process.env.LICENSE_ADMIN_PW && typeof pw === 'string' && same(pw, process.env.LICENSE_ADMIN_PW);
-// Class passwords are matched without regard to case or spaces, so students can't mistype them.
-const classKey = p => String(p ?? '').toLowerCase().replace(/\s+/g, '');
 
-async function classes(store) { return (await store.get(CLASSES, { type: 'json' })) ?? []; }
 
 async function checkCode(store, raw, now) {
   const code = norm(raw);
@@ -62,11 +58,15 @@ export default async (req) => {
     const secret = String(body.secret ?? '').trim();
     if (!secret) return json({ ok: false, reason: 'invalid' });
     if (isAdmin(secret)) return json({ ok: true, kind: 'owner', name: 'Instructor', expiresAt: null });
-    const key = classKey(secret);
-    const cls = (await classes(store)).find(c => !c.off && same(classKey(c.password), key));
+    const cls = await classByPassword(secret, store);
     if (cls) {
       if (now >= cls.endsAt) return json({ ok: false, reason: 'expired', expiresAt: cls.endsAt });
       return json({ ok: true, kind: 'class', name: cls.name, expiresAt: cls.endsAt });
+    }
+    const st = await studentById(secret, store);
+    if (st) {
+      if (now >= st.cls.endsAt) return json({ ok: false, reason: 'expired', expiresAt: st.cls.endsAt });
+      return json({ ok: true, kind: 'student', name: st.student.name, className: st.cls.name, expiresAt: st.cls.endsAt });
     }
     if (/^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/.test(secret)) return json(await checkCode(store, secret, now));
     return json({ ok: false, reason: 'invalid' });
@@ -90,12 +90,15 @@ export default async (req) => {
       const { blobs } = await store.list();
       const codes = [];
       for (const b of blobs) {
-        if (b.key === CLASSES) continue;
+        if (b.key === CLASSES || b.key.startsWith('_roster:')) continue;
         const lic = await store.get(b.key, { type: 'json' });
         if (lic) codes.push({ code: pretty(b.key), ...lic });
       }
       codes.sort((a, b) => b.createdAt - a.createdAt);
-      return json({ ok: true, codes, classes: await classes(store) });
+      const cl = await classes(store);
+      const rosters = {};
+      for (const c of cl) rosters[c.id] = await roster(c.id, store);
+      return json({ ok: true, codes, classes: cl, rosters });
     }
     case 'revoke':
     case 'extend': {
@@ -113,17 +116,49 @@ export default async (req) => {
     }
     case 'classSet': {
       const password = String(body.password ?? '').trim();
-      if (classKey(password).length < 4) return json({ ok: false, error: 'Use at least 4 characters' }, 400);
-      if (same(password, process.env.LICENSE_ADMIN_PW)) return json({ ok: false, error: 'That is the instructor password' }, 400);
+      if (password && classKey(password).length < 4) return json({ ok: false, error: 'Use at least 4 characters, or leave the class password blank to use student IDs only' }, 400);
+      if (password && same(password, process.env.LICENSE_ADMIN_PW)) return json({ ok: false, error: 'That is the instructor password' }, 400);
       const endsAt = Number(body.endsAt);
       if (!endsAt || endsAt <= now) return json({ ok: false, error: 'Pick an end date in the future' }, 400);
       const list = await classes(store);
       const id = body.id && list.some(c => c.id === body.id) ? body.id : randomUUID().slice(0, 8);
-      const clash = list.find(c => c.id !== id && !c.off && classKey(c.password) === classKey(password));
-      if (clash) return json({ ok: false, error: `"${clash.name}" already uses that password` }, 400);
+      if (password) {
+        const clash = list.find(c => c.id !== id && !c.off && c.password && classKey(c.password) === classKey(password));
+        if (clash) return json({ ok: false, error: `"${clash.name}" already uses that password` }, 400);
+        const st = await studentById(password, store);
+        if (st) return json({ ok: false, error: 'A student already uses that as their ID' }, 400);
+      }
       const entry = { id, name: String(body.name ?? '').trim().slice(0, 60) || 'Class', password, endsAt, off: false, createdAt: list.find(c => c.id === id)?.createdAt ?? now };
       await store.setJSON(CLASSES, [entry, ...list.filter(c => c.id !== id)]);
-      return json({ ok: true });
+      return json({ ok: true, id });
+    }
+    case 'rosterSet': {
+      // Replace a class's roster. Blank IDs get a generated 6-digit ID.
+      const list = await classes(store);
+      const cls = list.find(c => c.id === body.classId);
+      if (!cls) return json({ ok: false, error: 'No such class' }, 404);
+      const others = new Set();
+      for (const c of list) {
+        if (c.off || c.id === cls.id) continue;
+        if (c.password) others.add(classKey(c.password));
+        for (const x of await roster(c.id, store)) others.add(x.sid);
+      }
+      if (cls.password) others.add(classKey(cls.password));
+      const old = await roster(cls.id, store);
+      const out = [], seen = new Set();
+      for (const raw of Array.isArray(body.students) ? body.students.slice(0, 500) : []) {
+        const name = String(raw?.name ?? '').trim().slice(0, 60);
+        if (!name) continue;
+        let sid = classKey(raw?.sid);
+        if (!sid) { do { sid = newId(); } while (seen.has(sid) || others.has(sid)); }
+        if (sid.length < 4) return json({ ok: false, error: `${name}: an ID needs at least 4 characters` }, 400);
+        if (seen.has(sid)) return json({ ok: false, error: `${name}: ID ${sid} is used twice in this list` }, 400);
+        if (others.has(sid) || isAdmin(sid)) return json({ ok: false, error: `${name}: ID ${sid} is already in use` }, 400);
+        seen.add(sid);
+        out.push({ name, sid, added: old.find(x => x.sid === sid)?.added ?? now });
+      }
+      await store.setJSON(rosterKey(cls.id), out);
+      return json({ ok: true, roster: out });
     }
     case 'classOff': {
       const list = await classes(store);

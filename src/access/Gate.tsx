@@ -6,7 +6,7 @@ import './gate.css';
 
 const RECHECK_MS = 10 * 60 * 1000;
 const WHY: Record<string, string> = {
-  invalid: 'That password isn\'t right.',
+  invalid: 'That ID or password isn\'t right.',
   revoked: 'This access has been turned off.',
   expired: 'This class has ended. Ask your instructor for the new password.',
   offline: 'Can\'t reach the server. Check the connection and try again.',
@@ -49,7 +49,7 @@ export function Gate({ children }: { children: ReactNode }) {
     const soon = a.expiresAt && a.expiresAt - now < 3 * 86400000;
     return <>
       {children}
-      {(a.kind === 'trial' || (a.kind === 'class' && soon)) && a.expiresAt && <div className="gchip" title={a.name}>{a.kind === 'class' ? a.name : 'Trial'} · {left(a.expiresAt - now)} left</div>}
+      {(a.kind === 'trial' || ((a.kind === 'class' || a.kind === 'student') && soon)) && a.expiresAt && <div className="gchip" title={a.name}>{a.kind === 'trial' ? 'Trial' : a.className ?? a.name} · {left(a.expiresAt - now)} left</div>}
     </>;
   }
 
@@ -65,8 +65,8 @@ export function Gate({ children }: { children: ReactNode }) {
       <div className="gcard">
         <div className="glogo">SME</div>
         <h1>Sparks Command</h1>
-        <p className="gdim">Enter your class password.</p>
-        <input className="gin gpw" value={secret} autoFocus type="password" autoComplete="current-password" placeholder="Password"
+        <p className="gdim">Enter your student ID or class password.</p>
+        <input className="gin gpw" value={secret} autoFocus type="password" autoComplete="current-password" placeholder="Student ID or password"
           onChange={ev => setSecret(ev.target.value)} onKeyDown={ev => ev.key === 'Enter' && secret && tryIt()} />
         <button className="gbtn" disabled={busy || !secret.trim()} onClick={tryIt}>{busy ? 'Checking…' : 'Unlock'}</button>
         {err && <div className="gerr">{err}</div>}
