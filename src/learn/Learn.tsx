@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { SECTIONS, type Module } from './types';
 import { MODULES, PASS, current, signIn, update, signOut, students, questionsFor, progress, type Student, type Track } from './store';
 import { KEYS } from './keys';
+import { DEEP, GLOSSARY } from './deep';
 import './learn.css';
 
 // ── tiny markup renderer ──
@@ -34,6 +35,16 @@ function Rich({ text }: { text: string }) {
     }
   });
   return <>{out}</>;
+}
+
+function ReadMore({ text, open: start = false }: { text: string; open?: boolean }) {
+  const [open, setOpen] = useState(start);
+  return (
+    <section className={`lnmore ${open ? 'open' : ''}`}>
+      <button className="lnmoreh" onClick={() => setOpen(!open)}>{open ? '▾' : '▸'} Read more: worked examples, field scenarios, common mistakes</button>
+      {open && <div className="lnles"><Rich text={text} /></div>}
+    </section>
+  );
 }
 
 function KeyPoints({ m, track }: { m: Module; track: Track }) {
@@ -186,6 +197,7 @@ function ModuleView({ s, m, onBack, onChange, onNext }: { s: Student; m: Module;
         <h1>{m.title}</h1>
         <article className="lnles"><Rich text={m.core} /></article>
         {s.track === 'operator' && <article className="lnop"><div className="lnoph">Operator deep-dive</div><Rich text={m.operator} /></article>}
+        {DEEP[m.id] && <ReadMore text={DEEP[m.id]} />}
 
         <KeyPoints m={m} track={s.track} />
 
@@ -285,6 +297,7 @@ function StudyGuide({ s, onBack }: { s: Student; onBack(): void }) {
               <ol>{MODULES.filter(m => m.section === sec.id).map(m => <li key={m.id} value={MODULES.indexOf(m) + 1}><a href={`#${m.id}`}>{m.title}</a></li>)}</ol>
             </div>
           ))}
+          <div><b>Reference</b><ol><li value={24}><a href="#glossary">Glossary</a></li></ol></div>
         </nav>
         {MODULES.map((m, i) => (
           <article key={m.id} id={m.id} className="lnsmod">
@@ -292,11 +305,23 @@ function StudyGuide({ s, onBack }: { s: Student; onBack(): void }) {
             <h2>{m.title}</h2>
             <div className="lnles"><Rich text={m.core} /></div>
             {s.track === 'operator' && <div className="lnop"><div className="lnoph">Operator deep-dive</div><Rich text={m.operator} /></div>}
+            {DEEP[m.id] && <div className="lnmore open"><div className="lnoph">Read more</div><div className="lnles"><Rich text={DEEP[m.id]} /></div></div>}
             <KeyPoints m={m} track={s.track} />
             <a className="lnlink lnnoprint" href={`/learn?m=${m.id}`}>Take the knowledge check ›</a>
           </article>
         ))}
+        <Glossary />
       </main>
     </div>
+  );
+}
+
+function Glossary() {
+  return (
+    <article id="glossary" className="lnsmod">
+      <div className="lnkick">Reference</div>
+      <h2>Glossary</h2>
+      <dl className="lngloss">{GLOSSARY.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}</dl>
+    </article>
   );
 }
