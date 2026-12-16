@@ -12,20 +12,24 @@ export interface NetState {
   parent: Map<string, string>;  // node -> element id toward source
   loops: string[];              // elements closing a loop/parallel
   parallelSubs: boolean;        // loop spans two different substations
+  backfed: string[];            // de-energized substations fed backward through a feeder breaker
 }
 
-export function solve(T: Topology, dev: Record<string, { open: boolean }>): NetState {
+/** `dead`: substations with no transmission source; their buses are not sources and can only be reached by backfeed. */
+export function solve(T: Topology, dev: Record<string, { open: boolean }>, dead?: Set<string>): NetState {
   const en = new Set<string>();
   const src = new Map<string, string>();
   const sub = new Map<string, string>();
   const parent = new Map<string, string>();
   const loops = new Set<string>();
   let parallelSubs = false;
+  const backfed = new Set<string>();
 
   // All substation buses share the transmission source: reaching another station's bus is a parallel.
   const busOf = new Map<string, string>();
   for (const s of Object.values(T.subs)) busOf.set(s.bus, s.id);
   for (const s of Object.values(T.subs)) {
+    if (dead?.has(s.id)) continue;
     if (en.has(s.bus)) continue;
     en.add(s.bus); src.set(s.bus, ''); sub.set(s.bus, s.id);
     const q = [s.bus];
@@ -38,7 +42,8 @@ export function solve(T: Topology, dev: Record<string, { open: boolean }>): NetS
         if (eid === parent.get(n)) continue;
         const m = el.from === n ? el.to : el.from;
         const otherBus = busOf.get(m);
-        if (otherBus && otherBus !== s.id) { loops.add(eid); parallelSubs = true; continue; }
+        if (otherBus && otherBus !== s.id && dead?.has(otherBus) && !en.has(m)) backfed.add(otherBus);
+        else if (otherBus && otherBus !== s.id) { loops.add(eid); parallelSubs = true; continue; }
         if (en.has(m)) {
           if (parent.get(m) !== eid && !localBypassLoop(T, el as DevEl, dev)) {
             loops.add(eid);
@@ -55,7 +60,7 @@ export function solve(T: Topology, dev: Record<string, { open: boolean }>): NetS
       }
     }
   }
-  return { en, src, sub, parent, loops: [...loops], parallelSubs };
+  return { en, src, sub, parent, loops: [...loops], parallelSubs, backfed: [...backfed] };
 }
 
 /** Devices in each recloser bypass group (recloser, source & load disconnects, bypass switch). */
