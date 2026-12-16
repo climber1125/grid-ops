@@ -143,6 +143,8 @@ export default function App() {
   const seen = useRef({ radio: 0, log: 0, alarmCount: 0, lastTone: 0 });
 
   const isMaster = role === 'master';
+  // Voice crew (ElevenLabs client tools) acts on the master window's engine only.
+  useEffect(() => { (window as any).__gridCrewEngine = isMaster ? e : null; return () => { (window as any).__gridCrewEngine = null; }; }, [e, isMaster]);
   const mapVisible = view === 'gis' || (view === 'all' && tab === 'gis' && (!narrow || mon === 'gis'));
   const mapVisRef = useRef(mapVisible); mapVisRef.current = mapVisible;
   const fieldLink = useFieldLink(e, role === 'master');
