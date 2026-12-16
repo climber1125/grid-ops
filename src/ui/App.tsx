@@ -25,6 +25,7 @@ import { fieldInit } from '../sim/field';
 import { getBackend, newCode } from '../field/backend';
 import { useFieldLink } from '../field/useFieldLink';
 import { TexasOpsView } from './TexasOps';
+import { TransmissionView, DoHotlineBanner } from './Transmission';
 import { Tour, type TourApi } from './Tour';
 import { TOUR, CAPTURE } from './demo';
 
@@ -38,8 +39,9 @@ import { openChannel, remoteEngine, initialView, viewUrl, VIEWS, WIN_ID, type Ms
 import type { LatLng } from '../sim/types';
 
 interface Toast { id: number; text: string; level: string; t: string; born: number; }
-type Tab = 'gis' | 'scada' | 'sw' | 'tx';
-type Mon = 'gis' | 'scada' | 'sw' | 'tx' | 'oms' | 'radio' | 'crew' | 'alarms';
+type Tab = 'gis' | 'scada' | 'sw' | 'tx' | 'trn';
+const MAIN: string[] = ['gis', 'scada', 'sw', 'tx', 'trn'];
+type Mon = 'gis' | 'scada' | 'sw' | 'tx' | 'trn' | 'oms' | 'radio' | 'crew' | 'alarms';
 type Role = 'pending' | 'master' | 'replica';
 type Theme = 'dark' | 'light';
 interface Peer { view: View; master: boolean; t: number; }
@@ -86,14 +88,14 @@ export default function App() {
   const setView = (v: View) => {
     setViewRaw(v);
     setTheme(loadTheme(v));
-    if (v === 'gis' || v === 'scada' || v === 'sw' || v === 'tx') setTabRaw(v);
+    if (MAIN.includes(v)) setTabRaw(v as Tab);
     try { history.replaceState(null, '', viewUrl(v)); } catch { /* file:// quirks */ }
     post({ type: 'hello', from: WIN_ID, view: v, master: roleRef.current === 'master' });
   };
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   const toggleTheme = () => { const t: Theme = theme === 'dark' ? 'light' : 'dark'; setTheme(t); try { localStorage.setItem(themeKey(view), t); } catch { /* none */ } };
 
-  const [tab, setTabRaw] = useState<Tab>(() => (['gis', 'scada', 'sw', 'tx'].includes(initialView()) ? initialView() as Tab : 'gis'));
+  const [tab, setTabRaw] = useState<Tab>(() => (MAIN.includes(initialView()) ? initialView() as Tab : 'gis'));
   const [mon, setMon] = useState<Mon>('gis');
   const [narrow, setNarrow] = useState(() => window.innerWidth < 1280);
   // Phone: one screen at a time, bottom tab bar, big touch targets.
@@ -367,7 +369,7 @@ export default function App() {
     if (viewRef.current === t) return;
     const peer = peerShowing(t);
     if (peer) { post({ type: 'goto', to: peer, tab: t, prefill: prefillRef.current }); prefillRef.current = null; setSwPrefillState(null); return; }
-    if (viewRef.current === 'gis' || viewRef.current === 'scada' || viewRef.current === 'sw' || viewRef.current === 'tx') setView(t);
+    if (MAIN.includes(viewRef.current)) setView(t);
     else window.open(viewUrl(t), `gridops-${t}-${Date.now()}`, 'popup,width=1400,height=900');
   };
   // ── Push-to-talk ───────────────────────────────────────────
@@ -480,6 +482,7 @@ export default function App() {
   const openInc = e.openIncidents().filter(i => i.status !== 'Restored').length;
   const unackAl = s.alarms.filter(a => !a.acked).length;
   const pendReq = s.requests.filter(r => r.status === 'Pending').length;
+  const txAlert = s.alarms.some(a => !a.acked && /^(tx|dir:|backfeed)/.test(a.key));
   const rel = e.reliability();
   const d = e.clock();
   const days = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'], mons = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -490,8 +493,8 @@ export default function App() {
   const isPhone = compact && layoutPref !== 'full' && (phone || layoutPref === 'phone');
   const toggleLayout = () => { setLayoutPref(isPhone ? 'full' : 'phone'); setPhoneMenu(false); };
   const wsCls = view === 'all' ? `ws ${compact ? 'compact' : ''} ${isPhone ? 'phone' : ''} ${focus && !narrow ? 'focus' : ''}` : `ws single v-${view}`;
-  const showMain = view === 'all' || view === 'gis' || view === 'scada' || view === 'sw' || view === 'tx';
-  const curTab: Tab = view === 'gis' || view === 'scada' || view === 'sw' || view === 'tx' ? view : tab;
+  const showMain = view === 'all' || MAIN.includes(view);
+  const curTab: Tab = MAIN.includes(view) ? view as Tab : tab;
   const pickTab = (t: Tab) => (view === 'all' ? (setTabRaw(t), setMon(t)) : setView(t));
 
   const radio = <RadioPanel keyed={keyed} voiceOn={voiceOn} setVoiceOn={setVoiceOn} audioOn={audioOn && isMaster} talkBack={talkBack} setTalkBack={setTalkBack} aiAvail={aiAvail} aiOn={aiOn} setAiOn={setAiOn} />;
@@ -597,20 +600,21 @@ export default function App() {
         )}
         {compact && !isPhone && (
           <div className="monbar">
-            {([['gis', 'Map'], ['scada', 'SCADA'], ['tx', 'Texas Ops'], ['sw', 'Switching'], ['oms', 'OMS'], ['radio', 'Radio'], ['crew', 'Units'], ['alarms', 'Alarms']] as [Mon, string][]).map(([k, label]) => {
+            {([['gis', 'Map'], ['scada', 'SCADA'], ['tx', 'Texas Ops'], ['trn', 'Transmission'], ['sw', 'Switching'], ['oms', 'OMS'], ['radio', 'Radio'], ['crew', 'Units'], ['alarms', 'Alarms']] as [Mon, string][]).map(([k, label]) => {
               const badge = k === 'oms' ? openInc : k === 'radio' ? pendReq : k === 'alarms' ? unackAl : k === 'sw' ? s.requests.filter(r => r.status === 'Pending' && (r.type === 'clearance' || r.type === 'release')).length : 0;
-              return <button key={k} className={`btn ${mon === k ? 'on' : ''}`} onClick={() => { setMon(k); if (k === 'gis' || k === 'scada' || k === 'sw' || k === 'tx') setTabRaw(k); }}>{label}{badge ? <span className={`badge ${k === 'alarms' || k === 'radio' ? 'red' : 'amber'}`} style={{ marginLeft: 4 }}>{badge}</span> : null}</button>;
+              return <button key={k} className={`btn ${mon === k ? 'on' : ''}`} onClick={() => { setMon(k); if (MAIN.includes(k)) setTabRaw(k as Tab); }}>{label}{badge ? <span className={`badge ${k === 'alarms' || k === 'radio' ? 'red' : 'amber'}`} style={{ marginLeft: 4 }}>{badge}</span> : null}</button>;
             })}
           </div>
         )}
 
         {showMain && (
-          <div className="panel mainpane" style={compact && !['gis', 'scada', 'sw', 'tx'].includes(mon) ? { display: 'none' } : undefined}>
+          <div className="panel mainpane" style={compact && !MAIN.includes(mon) ? { display: 'none' } : undefined}>
             <div className="ph">
               <div className="tabs">
                 <button className={`tab ${curTab === 'gis' ? 'on' : ''}`} onClick={() => pickTab('gis')}>M1 · GIS / System map</button>
                 <button className={`tab ${curTab === 'scada' ? 'on' : ''}`} onClick={() => pickTab('scada')}>M2 · SCADA{s.alarms.some(a => !a.acked && a.pri === 1) ? <span className="badge red">!</span> : null}</button>
                 {!TOUR && <button className={`tab ${curTab === 'tx' ? 'on' : ''}`} onClick={() => pickTab('tx')}>Texas Ops</button>}
+                {!TOUR && <button className={`tab ${curTab === 'trn' ? 'on' : ''}`} onClick={() => pickTab('trn')}>Transmission{txAlert ? <span className="badge red">!</span> : null}</button>}
                 <button className={`tab ${curTab === 'sw' ? 'on' : ''}`} onClick={() => pickTab('sw')}>Switching &amp; clearances{s.requests.some(r => r.status === 'Pending' && (r.type === 'clearance' || r.type === 'release')) ? <span className="badge amber">!</span> : null}</button>
               </div>
               <span className="sp" />
@@ -621,7 +625,9 @@ export default function App() {
               {curTab === 'scada' && <div style={{ position: 'absolute', inset: 0 }}><ScadaView /></div>}
               {curTab === 'sw' && <div style={{ position: 'absolute', inset: 0 }}><SwitchingView /></div>}
               {curTab === 'tx' && <div style={{ position: 'absolute', inset: 0 }}><TexasOpsView /></div>}
-              {curTab !== 'sw' && <Inspector />}
+              {curTab === 'trn' && <TransmissionView />}
+              {curTab !== 'sw' && curTab !== 'trn' && <Inspector />}
+              {curTab !== 'trn' && !TOUR && <DoHotlineBanner />}
               {curTab === 'gis' && (
                 <div className="objbar">
                   <div className="h"><span>Scenario {e.scen.id} objectives</span><a style={{ cursor: 'pointer', color: 'var(--cyan)' }} onClick={() => setShowObj(!showObj)}>{showObj ? 'hide' : 'show'}</a></div>
@@ -670,7 +676,7 @@ export default function App() {
           </button>;
         })()}
         {isPhone && !['gis', 'scada', 'tx', 'oms'].includes(mon) && sel && <div className="pinsp"><Inspector /></div>}
-        {(!showMain || (isPhone && !['gis', 'scada', 'sw', 'tx'].includes(mon))) && toasts.length > 0 && <div className="toasts fixed">{toasts.map(t => <div key={t.id} className={`toast ${t.level}`}><span className="tt">{t.t}</span>{t.text}</div>)}</div>}
+        {(!showMain || (isPhone && !MAIN.includes(mon))) && toasts.length > 0 && <div className="toasts fixed">{toasts.map(t => <div key={t.id} className={`toast ${t.level}`}><span className="tt">{t.t}</span>{t.text}</div>)}</div>}
 
         {showEmg && (
           <div className="monmenu emgmenu">

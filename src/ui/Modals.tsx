@@ -85,7 +85,7 @@ export function ScenarioModal({ current, onStart, onClose, saved, onResume, onLo
         <div className="mh"><span className="t">Training scenarios — Sparks Municipal Electric</span><span style={{ flex: 1 }} /><button className="btn sm" onClick={onClose}>✕</button></div>
         <div className="mb">
           <div className="scen-grid">
-            {SCENARIO_LIST.filter(id => !(TOUR && LOCKED_SCENARIOS.has(id))).map(id => (
+            {SCENARIO_LIST.filter(id => !(TOUR && (LOCKED_SCENARIOS.has(id) || 'HIJ'.includes(id)))).map(id => (
               <div key={id} className={`scen-card ${sel === id ? 'on' : ''}`} onClick={() => setSel(id)}>
                 <div className="sn"><span className={`badge ${LOCKED_SCENARIOS.has(id) ? 'amber' : 'cyan'}`}>{id}</span> {SCENARIOS[id].name}{LOCKED_SCENARIOS.has(id) ? <span className="badge amber" style={{ marginLeft: 4 }}>INSTRUCTOR</span> : null}</div>
                 <div className="sb">{SCENARIOS[id].brief.slice(0, 150)}…</div>

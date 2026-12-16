@@ -22,6 +22,7 @@ import type { FromCrew } from './types';
 import { CONTROL, devWord, findingText, repairMinutes, CAUSE_TEXT } from './radio';
 import { SCENARIOS, type ScenarioDef } from './scenarios';
 import { parseRadio } from './voice';
+import { deadSubs, txHandle, txPeriodic, txState, txScada, txGen, txNewOrder, txTechStep, txIssue, txConfirm, txPatrol, txHotline, txAckDirective, txRelay } from './transmission';
 
 export const START_EPOCH = new Date(2026, 9, 28, 14, 30, 0).getTime();
 const CURVE = [0.52, 0.48, 0.46, 0.45, 0.46, 0.52, 0.62, 0.72, 0.78, 0.82, 0.86, 0.9, 0.93, 0.96, 0.98, 1.0, 1.0, 0.99, 0.95, 0.88, 0.8, 0.72, 0.64, 0.57];
@@ -93,7 +94,7 @@ export class Engine {
   constructor(s: SimState) {
     this.s = s;
     this.scen = SCENARIOS[s.scenario] ?? SCENARIOS.A;
-    this.net = solve(this.T, this.s.dev);
+    this.net = this.sv(this.s.dev);
     for (const lid of this.T.loadIds) if (this.net.en.has(this.T.loads[lid].node)) this.prevLoadEn.add(lid);
     this.lastPeriodic = s.t;
     this.computeReadings();
@@ -124,6 +125,7 @@ export class Engine {
     const e = new Engine(s);
     for (const o of e.scen.objectives) s.scen.obj[o.id] = { status: 'pending' };
     for (let i = 0; i < 6; i++) e.newWorkOrder();
+    txState(e);
     e.scen.setup(e);
     for (const [g, mean] of Object.entries(e.scen.background)) if (mean) e.schedule(e.expo(mean) * 0.6 + 20, 'gen', { g });
     e.log('SYSTEM', 'info', `Shift started — scenario ${e.scen.short}: ${e.scen.name}. Seed ${seed}.`);
@@ -206,7 +208,8 @@ export class Engine {
     this.scen = SCENARIOS[s.scenario] ?? SCENARIOS.A;
     let sig = '';
     for (const id of this.T.switchable) sig += s.dev[id].open ? '1' : '0';
-    if (sig !== this.devSig) { this.devSig = sig; this.net = solve(this.T, s.dev); this.netVer++; }
+    sig += [...deadSubs(this)].join('');
+    if (sig !== this.devSig) { this.devSig = sig; this.net = this.sv(s.dev); this.netVer++; }
     this.readings = readings; this.devKw = devKw;
     this.bump(); this.notify();
   }
@@ -280,6 +283,29 @@ export class Engine {
   }
 
   // ── Network ────────────────────────────────────────────────
+  /** Distribution solve, with substations that have lost their 138 kV source treated as dead. */
+  sv(dev: SimState['dev']) { return solve(this.T, dev, deadSubs(this)); }
+  /** Transmission changed which stations are live: re-solve distribution and flag any backfeed. */
+  txRefresh() { const before = this.net.backfed.length; this.refresh(); this.backfeedCheck(before, 'transmission change'); this.bump(); }
+  private backfeedCheck(before: number, by: string) {
+    if (this.net.backfed.length > before) {
+      for (const sub of this.net.backfed) this.alarm(`backfeed:${sub}`, `BACKFEED: ${sub} substation energized from distribution through a closed feeder breaker`, 1);
+      this.violation('backfeed', `Backfed de-energized substation ${this.net.backfed.join(', ')} through a closed feeder breaker (${by}). Open the dead station's feeder breakers before closing ties.`);
+    }
+    if (!this.net.backfed.length) for (const a of this.s.alarms) if (a.active && a.key.startsWith('backfeed:')) this.clearAlarm(a.key);
+  }
+  // ── Transmission operator actions ──
+  txControl(id: string, action: 'open' | 'close') { const r = txScada(this, id, action); if (!r.ok) this.log('SCADA', 'warn', `Control rejected: ${r.reason}`); this.bump(); return r; }
+  txGenCmd(cmd: 'start' | 'stop' | 'set', mw = 0) { return txGen(this, cmd, mw); }
+  txOrder(line: string, kind: 'out' | 'in') { return txNewOrder(this, line, kind); }
+  txSingle(dev: string, action: 'open' | 'close') { return txTechStep(this, dev, action); }
+  txIssueStep(oid: string) { const r = txIssue(this, oid); if (!r.ok) this.log('DISPATCH', 'warn', `TO: ${r.reason}`); return r; }
+  txConfirmStep(oid: string, ok: boolean) { return txConfirm(this, oid, ok); }
+  txCancel(oid: string) { const o = txState(this).orders[oid]; if (o && o.status === 'Active') { o.status = 'Cancelled'; this.bump(); } }
+  txPatrolLine(line: string) { return txPatrol(this, line); }
+  txSend(from: 'TO' | 'DO', text: string) { txHotline(this, from, text); }
+  txAck(id: string) { txAckDirective(this, id); }
+  txRelayDir(id: string) { txRelay(this, id); }
   dev(id: string) { return this.T.els[id] as DevEl; }
   loadEn(lid: string) { return this.net.en.has(this.T.loads[lid].node); }
   nodeEn(n: string) { return this.net.en.has(n); }
@@ -287,7 +313,7 @@ export class Engine {
 
   refresh() {
     for (let i = 0; i < 6; i++) {
-      this.net = solve(this.T, this.s.dev);
+      this.net = this.sv(this.s.dev);
       let tripped = false;
       for (const f of Object.values(this.s.faults)) {
         if (f.active && f.permanent && this.net.en.has(faultNode(this.T, f.el, f.onLoad))) { this.protect(f, true); tripped = true; }
@@ -428,7 +454,7 @@ export class Engine {
     }
     if (!wantOpen) {
       const trial = { ...this.s.dev, [id]: { ...st, open: false } };
-      const n2 = solve(this.T, trial);
+      const n2 = this.sv(trial);
       if (n2.loops.length > this.net.loops.length && !ctx.loopOk) {
         return { ok: false, reason: `Closing ${id} would parallel ${n2.parallelSubs ? 'two substation sources' : 'two feeders'} — loop closures only as a LOOP step of an active switching order` };
       }
@@ -453,7 +479,9 @@ export class Engine {
     this.soe(`${id} ${wantOpen ? 'OPEN' : 'CLOSE'} (${who})`, wantOpen ? 'open' : 'close', id);
     this.log(ctx.by === 'SCADA' ? 'SCADA' : 'DISPATCH', 'info', `${id} ${wantOpen ? 'opened' : 'closed'} — ${who}${ctx.order ? ` (${ctx.order})` : ''}`);
     this.closeOntoTrips = [];
+    const bfBefore = this.net.backfed.length;
     this.refresh();
+    this.backfeedCheck(bfBefore, `${action} ${id}`);
     for (const fid of this.closeOntoTrips) {
       const f = this.s.faults[fid];
       if (f.found) this.violation('energize-fault', `Energized known faulted section (${f.desc}) by closing ${id}`);
@@ -469,9 +497,9 @@ export class Engine {
   loadBreakIssue(id: string, action: 'open' | 'close', devState = this.s.dev): { severe: boolean; text: string; short: string } | null {
     const d = this.dev(id);
     if (!d || d.lb !== false || d.type === 'fuse' || d.type === 'xfmr') return null;
-    const before = devState === this.s.dev ? this.net : solve(this.T, devState);
+    const before = devState === this.s.dev ? this.net : this.sv(devState);
     const trial = { ...devState, [id]: { ...devState[id], open: action === 'open' } };
-    const after = solve(this.T, trial);
+    const after = this.sv(trial);
     let lose = 0, gain = 0;
     for (const lid of this.T.loadIds) {
       const n = this.T.loads[lid].node, was = before.en.has(n), now = after.en.has(n);
@@ -603,7 +631,7 @@ export class Engine {
   preview(id: string, action: 'open' | 'close') {
     const st = this.s.dev[id];
     const trial = { ...this.s.dev, [id]: { ...st, open: action === 'open' } };
-    const n2 = solve(this.T, trial);
+    const n2 = this.sv(trial);
     let lose = 0, gain = 0, critLose = 0;
     for (const lid of this.T.loadIds) {
       const L = this.T.loads[lid];
@@ -1456,6 +1484,7 @@ export class Engine {
       case 'noResponse': this.log('RADIO', 'warn', `No response from Truck ${d.truck}`); this.radioNow('C', `Truck ${d.truck}, Sparks Control... nothing heard.`, 'system', d.truck); break;
       case 'commRestore': this.restoreComm(d.truck, d.reason); break;
       case 'devComm': this.handleDevComm(d.dev, d.ok); break;
+      case 'tx': txHandle(this, d); break;
     }
   }
 
@@ -1785,6 +1814,7 @@ export class Engine {
     this.s.metrics.cmi += out * dt / 60;
     for (const inc of Object.values(this.s.incidents)) if (inc.custOut && inc.status !== 'Closed' && inc.status !== 'Restored') inc.cmi = (inc.cmi ?? 0) + inc.custOut * dt / 60;
     if (this.s.t - this.lastReadings >= 2) { this.computeReadings(); this.lastReadings = this.s.t; }
+    txPeriodic(this, dt);
     this.regCapMonitor();
     for (const inc of this.openIncidents()) this.updateIncident(inc);
     // auto-assist dispatch

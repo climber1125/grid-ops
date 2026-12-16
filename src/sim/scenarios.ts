@@ -11,6 +11,7 @@ import { offset, dist } from './geo';
 import { generateExercise, workSection, workLocation, exerciseNormal, type ExState } from './exercise';
 import type { LineEl } from './types';
 import { poleNode as poleNodeZ } from './field';
+import { txState, txDirective, txMsg, brk, dsc, TX_LINES, loadPct, UFLS_FEEDERS, CRITICAL_FEEDERS, distMw, LINE_CREW } from './transmission';
 
 /** Yard load id by its building name. */
 function yardLoad(e: Engine, name: string): string { return e.T.loadIds.find(l => e.T.loads[l].feeder.startsWith('TX') && e.T.loads[l].name === name) ?? ''; }
@@ -32,6 +33,16 @@ function startOnWorkOrder(e: Engine, truck: string, dur = 300) {
   wo.pos = tr.pos; wo.loc = nearestName(tr.pos); wo.status = 'Assigned'; wo.truck = truck;
   tr.task = { kind: 'workorder', id: wo.id }; tr.status = 'Working'; tr.tok++;
   e.schedule(dur, 'crew', { truck, tok: tr.tok, step: 'woDone' });
+}
+
+/** Distribution devices only (no Texas yard), ignoring cap banks. */
+function allNormalDist(e: Engine): boolean {
+  for (const id of e.T.switchable) {
+    const d = e.T.els[id] as DevEl, st = e.s.dev[id];
+    if (d.type === 'cap' || d.feeder?.startsWith('TX-')) continue;
+    if (st.open !== d.normalOpen || st.lockout) return false;
+  }
+  return true;
 }
 
 function allNormal(e: Engine): boolean {
@@ -585,6 +596,175 @@ export const SCENARIOS: Record<string, ScenarioDef> = {
     isDone(e) { return e.s.scen.obj.g6.status !== 'pending' || e.s.t > 3 * 3600; },
   },
 
+  H: {
+    id: 'H', short: 'H', name: 'Transmission — Line Trip (N-1)',
+    brief: 'Transmission seat. Peak afternoon load. Line 804 (Bluestem to West Interchange) will trip and lock out, leaving every station fed from the North Interchange through Line 801. 801 will be overloaded. Relieve it before it sags into the trees, find the fault, take 804 out of service correctly, protect the line crew with a clearance, then return 804 to service and shut down the peaker. Open the Transmission console (TO seat or Transmission tab).',
+    objectives: [
+      { id: 'h1', text: 'Get Line 801 below 100% of its rating within 15 minutes of the trip' },
+      { id: 'h2', text: 'No line trips from overload heating' },
+      { id: 'h3', text: 'Patrol Line 804 and find the fault' },
+      { id: 'h4', text: 'Take 804 out correctly: breakers, then disconnects, then grounds, then the clearance' },
+      { id: 'h5', text: 'Return 804 to service only after the crew releases, with grounds removed' },
+      { id: 'h6', text: 'Back to normal: 804 in service and the G1 peaker shut down' },
+    ],
+    background: { single: 2400 },
+    setup(e) {
+      e.addTruck('230', SERVICE_CENTER);
+      e.addTruck('233', [33.2290, -97.1252]);
+      e.s.scen.flags.noRandomErrors = true;
+      e.s.scen.flags.txRepairT = 1500;
+      e.schedule(150, 'tx', { kind: 'fault', line: '804', cause: 'a dead pine leaning into the B-phase conductor near structure 41', permanent: true });
+      e.schedule(150, 'scn', { name: 'tripped' });
+    },
+    event(e, name) { if (name === 'tripped') e.s.scen.flags.tripT = e.s.t; },
+    periodic(e) {
+      const x = txState(e), fl = e.s.scen.flags;
+      const l801 = TX_LINES.find(l => l.id === '801')!;
+      if (fl.tripT !== undefined && e.s.scen.obj.h1.status === 'pending') {
+        if (e.s.t - fl.tripT > 30 && loadPct(x, l801) < 100) e.setObj('h1', 'pass', `${Math.round((e.s.t - fl.tripT) / 60)} min`);
+        else if (e.s.t - fl.tripT > 900) e.setObj('h1', 'fail', `Still ${Math.round(loadPct(x, l801))}% after 15 min`);
+      }
+      if (!noViolation(e, ['tx-overload'])) e.setObj('h2', 'fail');
+      if (x.faults['804']?.found) e.setObj('h3', 'pass');
+      if (!noViolation(e, ['disc-load', 'ground-live', 'tx-clearance-early'])) e.setObj('h4', 'fail');
+      else if (Object.values(x.clearances).some(c => c.line === '804')) e.setObj('h4', 'pass');
+      if (!noViolation(e, ['tx-clearance', 'close-grounds', 'energize-fault'])) e.setObj('h5', 'fail');
+    },
+    isDone(e) {
+      const x = txState(e);
+      if (e.s.scen.flags.tripT === undefined) return false;
+      const in804 = [1, 2].every(end => !x.dev[brk('804', end as 1 | 2)].open && !x.dev[dsc('804', end as 1 | 2)].open) && !x.grounds['804'] && !x.faults['804'];
+      if (in804 && Object.values(x.clearances).some(c => c.line === '804' && c.status === 'Released')) e.setObj('h5', e.s.scen.obj.h5.status === 'fail' ? 'fail' : 'pass');
+      if (in804 && x.gen.state === 'off' && Object.values(x.clearances).some(c => c.line === '804' && c.status === 'Released')) {
+        e.setObj('h6', 'pass');
+        for (const k of ['h1', 'h2', 'h3', 'h4', 'h5']) if (e.s.scen.obj[k].status === 'pending') e.setObj(k, k === 'h2' ? 'pass' : 'fail');
+        return true;
+      }
+      if (e.s.t > 3 * 3600) { for (const k of Object.keys(e.s.scen.obj)) if (e.s.scen.obj[k].status === 'pending') e.setObj(k, k === 'h2' ? 'pass' : 'fail', 'Time'); return true; }
+      return false;
+    },
+  },
+
+  I: {
+    id: 'I', short: 'I', name: 'Transmission — Underfrequency & Load Shed',
+    brief: 'Two seats or one. A large generator trips somewhere in the interconnection and frequency dives. Underfrequency load shedding (UFLS) will trip two Sparks feeders by itself. Then the Reliability Coordinator declares an energy emergency and orders more load shed. The TO relays the order; distribution sheds it without touching hospitals, 911 or the water plant, and holds everything off until the RC releases it.',
+    objectives: [
+      { id: 'i1', text: 'TO relays the RC load-shed order to distribution within 2 minutes' },
+      { id: 'i2', text: 'Shed the ordered MW within 10 minutes of the order' },
+      { id: 'i3', text: 'Never shed a critical-facility feeder (CH-1220 hospital, IW-2110 911, IW-2120 water plant)' },
+      { id: 'i4', text: 'Hold all shed load, UFLS included, until the RC releases it' },
+      { id: 'i5', text: 'Restore all shed load within 15 minutes of the release' },
+    ],
+    background: { single: 2400 },
+    setup(e) {
+      e.addTruck('230', SERVICE_CENTER);
+      e.addTruck('233', [33.2290, -97.1252]);
+      e.schedule(90, 'tx', { kind: 'fEvent', nadir: 59.21, settle: 59.74, recover: 1500 });
+      e.schedule(91, 'tx', { kind: 'say', from: 'RC', text: 'Reliability Coordinator, all stations: loss of 2,800 MW of generation in the interconnection. Frequency is low. Stand by for instructions.' });
+      e.schedule(200, 'scn', { name: 'eea' });
+      e.schedule(1700, 'scn', { name: 'release' });
+    },
+    event(e, name) {
+      const fl = e.s.scen.flags;
+      if (name === 'eea') {
+        const d = txDirective(e, { from: 'RC', to: 'TO', kind: 'shed', mw: 3, text: 'Reliability Coordinator: EEA 3 in effect. Sparks, shed an additional 3 MW of firm load within 10 minutes and hold it until released.', due: e.s.t + 600 });
+        fl.rcDir = d.id; fl.rcT = e.s.t;
+      }
+      if (name === 'release') { e.schedule(0, 'tx', { kind: 'release' }); fl.releaseT = e.s.t; }
+    },
+    periodic(e) {
+      const x = txState(e), fl = e.s.scen.flags;
+      // Track feeders distribution opens while load must be held.
+      if (x.shedHold) for (const f of e.T.feederIds) {
+        if (f.startsWith('TX-')) continue;
+        if (e.s.dev[e.T.feeders[f].breaker].open && !x.uflsShed.includes(f)) x.uflsShed.push(f);
+      }
+      for (const f of CRITICAL_FEEDERS) if (e.s.dev[e.T.feeders[f].breaker].open) e.setObj('i3', 'fail', `${f} opened`);
+      const fwd = x.directives.find(d => d.from === 'TO' && d.to === 'DO' && d.kind === 'shed');
+      if (fl.rcT !== undefined && e.s.scen.obj.i1.status === 'pending') {
+        if (fwd) e.setObj('i1', fwd.t - fl.rcT <= 120 ? 'pass' : 'fail', `${Math.round((fwd.t - fl.rcT) / 6) / 10} min`);
+        else if (e.s.t - fl.rcT > 120) e.setObj('i1', 'fail', 'Not relayed in 2 min');
+      }
+      if (fl.rcT !== undefined && e.s.scen.obj.i2.status === 'pending') {
+        const shed = fwd ? Math.max(0, (fwd.baseKw ?? 0) / 1000 - distMw(e)) : 0;
+        if (shed >= 3 - 0.05) e.setObj('i2', 'pass', `${shed.toFixed(1)} MW`);
+        else if (e.s.t - fl.rcT > 600) e.setObj('i2', 'fail', `${shed.toFixed(1)} MW shed`);
+      }
+      if (!noViolation(e, ['early-restore'])) e.setObj('i4', 'fail');
+      if (fl.releaseT !== undefined && e.s.scen.obj.i5.status === 'pending') {
+        const still = x.uflsShed.filter(f => e.s.dev[e.T.feeders[f].breaker].open);
+        if (!still.length) e.setObj('i5', e.s.t - fl.releaseT <= 900 ? 'pass' : 'fail', `${Math.round((e.s.t - fl.releaseT) / 60)} min`);
+        else if (e.s.t - fl.releaseT > 900) e.setObj('i5', 'fail', `${still.join(', ')} still out`);
+      }
+    },
+    isDone(e) {
+      if (e.s.scen.obj.i5.status !== 'pending') {
+        for (const k of ['i1', 'i2', 'i3', 'i4']) if (e.s.scen.obj[k].status === 'pending') e.setObj(k, k === 'i3' || k === 'i4' ? 'pass' : 'fail');
+        return true;
+      }
+      return false;
+    },
+  },
+
+  J: {
+    id: 'J', short: 'J', name: 'Transmission — Planned Outage + Contingency',
+    brief: 'Line 802 (Cedar Hollow to Ironwood) is out for planned work, with crew TL-1 working under clearance. Cedar Hollow is hanging on Line 801 alone. When 801 trips, Cedar Hollow goes black, hospital included. Transmission must not touch 802 until TL-1 releases. Distribution must pick up the hospital through ties without backfeeding the dead station, and keep Line 804 under its emergency rating. Then bring Cedar Hollow back through 802 and return to normal.',
+    objectives: [
+      { id: 'j1', text: 'Never operate anything on Line 802 while TL-1 holds its clearance' },
+      { id: 'j2', text: 'No backfeed into the dead Cedar Hollow substation' },
+      { id: 'j3', text: 'Restore Sparks Regional Medical Center within 20 minutes of losing Cedar Hollow' },
+      { id: 'j4', text: 'Keep every 138 kV line out of an overload trip' },
+      { id: 'j5', text: 'Bring Cedar Hollow back through Line 802 after TL-1 releases' },
+      { id: 'j6', text: 'Return distribution to normal: ties open, Cedar Hollow feeders on Cedar Hollow' },
+    ],
+    background: { single: 2400 },
+    setup(e) {
+      e.addTruck('230', SERVICE_CENTER);
+      e.addTruck('233', [33.2290, -97.1252]);
+      e.addTruck('235', [33.1930, -97.1300]);
+      const x = txState(e);
+      // 802 already out with grounds and an active clearance.
+      for (const end of [1, 2] as const) { x.dev[brk('802', end)].open = true; x.dev[dsc('802', end)].open = true; }
+      x.grounds['802'] = true;
+      const cid = e.nextId('TCL', 700);
+      x.clearances[cid] = { id: cid, line: '802', holder: LINE_CREW, status: 'Active', t: -3600 };
+      for (const end of [1, 2] as const) for (const d of [brk('802', end), dsc('802', end)]) x.dev[d].tags.push(cid);
+      x.crews[LINE_CREW] = { at: 'line', status: 'Working', line: '802', task: 'insulator replacement' };
+      x.crews['T-50'] = { at: 'CH', status: 'Available' };
+      e.s.scen.flags.txWorkT = 0;
+      e.schedule(2100, 'tx', { kind: 'workdone', line: '802', clr: cid });
+      e.s.scen.flags.clr802 = cid;
+      txMsg(e, 'SYSTEM', `Line 802 out of service since 13:30 for insulator replacement. Clearance ${cid} held by ${LINE_CREW}. Expected back about 15:05.`);
+      e.schedule(240, 'tx', { kind: 'fault', line: '801', cause: 'a broken insulator string at structure 17', permanent: true });
+      e.schedule(241, 'scn', { name: 'chDown' });
+      e.refresh();
+    },
+    event(e, name) { if (name === 'chDown') e.s.scen.flags.chDownT = e.s.t; },
+    periodic(e) {
+      const x = txState(e), fl = e.s.scen.flags;
+      if (!noViolation(e, ['tx-clearance', 'close-grounds'])) e.setObj('j1', 'fail');
+      if (!noViolation(e, ['backfeed'])) e.setObj('j2', 'fail');
+      if (!noViolation(e, ['tx-overload'])) e.setObj('j4', 'fail');
+      if (fl.chDownT !== undefined && e.s.scen.obj.j3.status === 'pending') {
+        const hosp = e.T.loadIds.find(l => e.T.loads[l].name === 'SPARKS REGIONAL MEDICAL CENTER')!;
+        if (e.s.t - fl.chDownT > 5 && e.loadEn(hosp)) e.setObj('j3', 'pass', `${Math.round((e.s.t - fl.chDownT) / 60)} min`);
+        else if (e.s.t - fl.chDownT > 1200) e.setObj('j3', 'fail', 'Hospital still out at 20 min');
+      }
+      const ch802 = [1, 2].every(end => !x.dev[brk('802', end as 1 | 2)].open) && x.live['CH'] && !x.grounds['802'];
+      if (ch802 && x.clearances[fl.clr802]?.status === 'Released') e.setObj('j5', 'pass');
+    },
+    isDone(e) {
+      if (e.s.scen.obj.j5.status === 'pass' && allNormalDist(e)) {
+        e.setObj('j6', 'pass');
+        for (const k of ['j1', 'j2', 'j4']) if (e.s.scen.obj[k].status === 'pending') e.setObj(k, 'pass');
+        if (e.s.scen.obj.j3.status === 'pending') e.setObj('j3', 'fail');
+        return true;
+      }
+      if (e.s.t > 3 * 3600) { for (const k of Object.keys(e.s.scen.obj)) if (e.s.scen.obj[k].status === 'pending') e.setObj(k, ['j1', 'j2', 'j4'].includes(k) ? 'pass' : 'fail', 'Time'); return true; }
+      return false;
+    },
+  },
+
   T: {
     id: 'T', short: 'T', name: 'Tutorial — First Shift',
     brief: 'A guided first shift. The coach panel walks you through reading the map, handling an outage from first call to verified restoration, talking to crews on the radio, and using SCADA safely. Take your time — nothing here is graded harshly.',
@@ -839,6 +1019,6 @@ export const SCENARIOS: Record<string, ScenarioDef> = {
   },
 };
 
-export const SCENARIO_LIST = ['T', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'X', 'Z'];
+export const SCENARIO_LIST = ['T', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'X', 'Z'];
 /** Scenarios that need the instructor password and a live field session. */
 export const LOCKED_SCENARIOS = new Set(['Z']);
