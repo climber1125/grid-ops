@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
 import { initYard } from './field/yardStore';
 import { Gate } from './access/Gate';
+import { CrewVoice } from './ui/CrewVoice';
 
 // Crew phones (/field, /t/<device>) load only the small field app, not the console.
 const isField = /^\/(field|t)(\/|$)/.test(window.location.pathname);
@@ -21,7 +22,7 @@ const Learn = lazy(() => import('./learn/Learn'));
 initYard().finally(() => {
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
-      <Suspense fallback={null}>{isField ? <FieldApp /> : isAccess ? <AdminApp /> : isPreview ? <Preview /> : isLearn ? <Gate><Learn /></Gate> : isTour ? <ConsoleApp /> : <Gate><ConsoleApp /></Gate>}</Suspense>
+      <Suspense fallback={null}>{isField ? <FieldApp /> : isAccess ? <AdminApp /> : isPreview ? <Preview /> : isLearn ? <Gate><Learn /></Gate> : isTour ? <ConsoleApp /> : <Gate><ConsoleApp /><CrewVoice /></Gate>}</Suspense>
     </React.StrictMode>,
   );
 });
